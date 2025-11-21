@@ -31,7 +31,7 @@ system_instruction = """
     {
       "title": "Название фильма/аниме",
       "year": Год выхода(число),
-      "description": "Описание сюжета",
+      "description": "Чуть по подробней Описание сюжета",
       "genre": "Жанр",
       "rating": "Рейтинг бери только с провереных источников IMDB и Kinopoisk и другие",
       "trailer_url": "",
@@ -80,7 +80,12 @@ async def get_movie_recommendation(user_query: str):
         movie_data = MovieList.model_validate(result_dict)
         print("--- Pydantic Валидация УСПЕШНА ---")
             
-        return movie_data.model_dump(mode='json')
+        data = movie_data.model_dump(mode='json')
+        
+        return {
+            "message": data["message"],
+            "movies": data["movies"]
+        }
 
     except ValidationError as e:
         print("\n--- Ошибка Валидации Pydantic ---")
