@@ -3,7 +3,7 @@ from google.genai import types
 from dotenv import load_dotenv
 import os
 from validation import MovieList, ValidationError
-import asyncio
+import re
 import json
 
 load_dotenv()
@@ -48,7 +48,7 @@ async def get_movie_recommendation(user_query: str):
     try:
         response = await client.aio.models.generate_content(
         model='gemini-2.5-flash',
-        contents=user_query,
+        contents=f"Найди по запросу: {user_query}. Верни ТОЛЬКО JSON.",
         config=types.GenerateContentConfig(
             system_instruction=system_instruction,
             temperature= 0.1,
@@ -60,24 +60,22 @@ async def get_movie_recommendation(user_query: str):
         ),
         )
         result_text = response.text
-        cleaned_text = result_text.strip()
-        # Удаляем ```json в начале, если есть
-        if cleaned_text.startswith("```json"):
-            cleaned_text = cleaned_text[7:]
-        elif cleaned_text.startswith("```"):
-            cleaned_text = cleaned_text[3:]
-        # Удаляем ``` в конце, если есть
-        if cleaned_text.endswith("```"):
-            cleaned_text = cleaned_text[:-3]
         
-        cleaned_text = cleaned_text.strip()
+        # Регулярное выражение ищет контент внутри ```...```
+        # флаг re.DOTALL позволяет точке (.) захватывать переносы строк
+        # флаг re.IGNORECASE делает поиск нечувствительным к регистру (json/JSON)
+        match = re.search(r"```(?:json)?\s*(.*?)```", result_text, re.DOTALL | re.IGNORECASE)
+        
+        # Если нашли блок кода, берем содержимое (группа 1), иначе берем весь текст
+        cleaned_text = match.group(1).strip() if match else result_text.strip()
+        
         print(cleaned_text)
 
         try:
             result_dict = json.loads(cleaned_text)
-
+        
         except json.JSONDecodeError:
-            return {"error": "Модель вернула некорректный JSON."}
+             return {"error": "Модель вернула некорректный JSON."}
         
         movie_data = MovieList.model_validate(result_dict)
         print("--- Pydantic Валидация УСПЕШНА ---")
