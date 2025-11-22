@@ -7,9 +7,9 @@ class Movie(BaseModel):
     description: Optional[str] = Field(None, description="Подробней Описание сюжета")
     genre: Optional[str] = Field(None, description="Жанр")
     rating: Optional[str] = Field(None, description="Рейтинг бери только с провереных источников IMDB и Kinopoisk")
-    trailer_url: Optional[str] = Field(None, description="Ссылка на трейлер")
-    opening_url: Optional[str] = Field(None, description="Ссылка на опенинг (если это аниме)")
-    poster_image_url: Optional[str] = Field(None, description="Ссылка на постер (.jpg/.png)")
+    # trailer_url: Optional[str] = Field(None, description="Ссылка на трейлер")
+    # opening_url: Optional[str] = Field(None, description="Ссылка на опенинг (если это аниме)")
+    # poster_image_url: Optional[str] = Field(None, description="Ссылка на постер (.jpg/.png)")
 
 class MovieList(BaseModel):
     message: Optional[str] = Field(None, description="Сообщение пользователю")

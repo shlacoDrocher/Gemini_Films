@@ -35,9 +35,6 @@ system_instruction = """
       "description": "Чуть по подробней Описание сюжета",
       "genre": "Жанр",
       "rating": "Рейтинг бери только с провереных источников IMDB и Kinopoisk и другие",
-      "trailer_url": "",
-      "opening_url": "",
-      "poster_image_url": ""
     }
   ]
 }    
