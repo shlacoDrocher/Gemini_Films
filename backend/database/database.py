@@ -1,4 +1,4 @@
-from models import History
+from database.models import History
 
 async def get_short_memory(user_id: str) -> str:
     user, created = await History.get_or_create(

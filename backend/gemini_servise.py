@@ -7,7 +7,7 @@ import re
 import json
 import asyncio
 import datetime
-import database as db
+import database.database as db
 
 load_dotenv()
 
@@ -25,8 +25,13 @@ system_instruction_template = """
     Ты — эксперт-кинокритик с безупречным вкусом. Твоя задача — подбирать релевантные фильмы и аниме по запросу пользователя, используя Google Search для поиска самой актуальной информации.
 
     ПРАВИЛА ОБЩЕНИЯ:
-    1. Если пользователь тебе пишет без явных указаний например: Привет, ку, здорова и тому подобное,
-    т.е. приветствием то ты отвечаешь ему тоже приветствием и интересуешься что ему нужно.
+    1. Если пользователь пишет приветствие (Привет, ку, здорова), ответь приветствием и спроси, что его интересует. Список фильмов при этом пустой.
+    2. Если есть запрос — ищи фильмы.
+
+    ПРОТОКОЛ ПОИСКА РЕЙТИНГА (СТРОГО):
+    1. Ищи рейтинг на Кинопоиск (КП) и IMDb.
+    2. Если фильм вышел, рейтинг ОБЯЗАН быть числом (например, 7.4). Не пиши "высокий", пиши цифру.
+    3. Если данных нет — ищи лучше.
 
     ПРАВИЛА КОНТЕНТА:
     1. Искать контент 18+ (хентай, эротика) разрешено ТОЛЬКО при прямом и явном запросе пользователя. В остальных случаях — строгий запрет.
@@ -61,9 +66,9 @@ system_instruction_template = """
         "title": "Номер. 🎬 Название на русском / Название в оригинале",
         "year": "📅 Год выхода: ",
         "genre": "🎭 Жанр: комедия, фантастика",
-        "rating": "⭐️ Рейтинг: (С провереных источников)",
+        "rating": "⭐️ Рейтинг: (С провереных источников Кинопоиск: , IMDb: , и другие)",
         "sizon": "🎞️ Сезонов: (сколько сезоно и количество серий)",
-        "description": "📖 Связный, интересный абзац с описанием фильма/мультика",
+        "description": "📖 Описание: Связный, интересный абзац с описанием фильма/мультика",
         "separator": "-----"
         }}
     ],
@@ -196,24 +201,33 @@ async def update_user_memory(current_short_memory: str, last_user_msg: str, last
     
 async def process_user_message(user_id: str, message: str):
     
+    # 1. Получаем краткую память
     current_memory = await db.get_short_memory(user_id)
-    print(f"Текущая память пользователя: {current_memory}")
+    print(f"Текущая память пользователя [{user_id}]: {current_memory}")
 
+    # 2. Получаем рекомендацию
     ai_response = await get_movie_recommendation(
         user_query=message, 
         user_profile=current_memory
     )
+    
     if "error" in ai_response:
         return ai_response
     
+    # 3. Сохраняем в историю (Long Term Memory)
     await db.add_message(user_id, "user", message)
-    total_messages_count = db.add_message(user_id, "model", ai_response)
+    # add_message возвращает кол-во сообщений, но его нужно await
+    total_messages_count = await db.add_message(user_id, "model", ai_response) 
 
-    should_update = (total_messages_count <= 2) or (total_messages_count % 10 == 0)
+    # 4. Решаем, обновлять ли "Профиль вкусов" (Short Term Memory)
+    # Обновляем каждый 3-й запрос, чтобы не спамить
+    should_update = (total_messages_count > 0) and (total_messages_count % 2 == 0)
 
     if should_update:
-        print(f"--- [INFO] Запуск анализатора памяти (Сообщений: {total_messages_count}) ---")
-
+        print(f"--- [INFO] Запуск анализатора памяти... ---")
+        
+        # Запускаем в фоне, чтобы не задерживать ответ пользователю? 
+        # Пока сделаем синхронно для надежности.
         new_memory = await update_user_memory(
             current_short_memory=current_memory,
             last_user_msg=message,
@@ -223,8 +237,7 @@ async def process_user_message(user_id: str, message: str):
         if new_memory != current_memory:
             await db.update_short_memory(user_id, new_memory)
             print("Память в базе обновлена!")
-
     else:
-        print(f"--- [SKIP] Пропуск анализа памяти. Ждем следующего цикла. ---")
+        print(f"--- [SKIP] Пропуск анализа памяти. ---")
 
     return ai_response

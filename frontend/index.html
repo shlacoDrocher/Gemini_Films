@@ -14,30 +14,47 @@
         ::-webkit-scrollbar-track { background: transparent; }
         ::-webkit-scrollbar-thumb { background: #334155; border-radius: 3px; }
         ::-webkit-scrollbar-thumb:hover { background: #475569; }
-        .prose h1, .prose h2, .prose h3 { color: #60a5fa; font-weight: 700; margin-top: 1.5em; margin-bottom: 0.5em; }
-        .prose ul { list-style-type: disc; padding-left: 1.5em; margin-bottom: 1em; }
-        .prose strong { color: #fcd34d; }
-        .prose p { margin-bottom: 0.8em; line-height: 1.6; }
-        .prose a:not(.movie-link) { color: #3b82f6; text-decoration: underline; }
-        .movie-link { color: inherit; text-decoration: none; cursor: pointer; border-bottom: 1px dashed #60a5fa; transition: all 0.2s; }
-        .movie-link:hover { color: #93c5fd; border-bottom-style: solid; text-shadow: 0 0 10px rgba(59, 130, 246, 0.5); }
+        
+        /* Карточка фильма */
+        .movie-card {
+            background-color: #1e293b;
+            border: 1px solid #334155;
+            border-radius: 0.75rem;
+            padding: 1rem;
+            margin-top: 0.75rem;
+            margin-bottom: 0.75rem;
+            transition: all 0.2s;
+            opacity: 0; /* Скрыта по умолчанию для анимации */
+            transform: translateY(10px);
+        }
+        /* Класс для запуска анимации появления */
+        .movie-card.show {
+            opacity: 1;
+            transform: translateY(0);
+        }
+        
+        .movie-card:hover { border-color: #60a5fa; box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1); }
+        .movie-title { color: #60a5fa; font-weight: 700; font-size: 1.1rem; margin-bottom: 0.25rem; }
+        .movie-info { color: #94a3b8; font-size: 0.85rem; display: flex; gap: 0.5rem; flex-wrap: wrap; align-items: center; }
+        .movie-rating { color: #fbbf24; font-weight: 600; background: rgba(251, 191, 36, 0.1); padding: 2px 6px; border-radius: 4px; font-size: 0.8rem; }
+        .movie-desc { color: #cbd5e1; margin-top: 0.75rem; line-height: 1.5; font-size: 0.95rem; }
+
         .typing-dot { animation: typing 1.4s infinite ease-in-out both; }
         .typing-dot:nth-child(1) { animation-delay: -0.32s; }
         .typing-dot:nth-child(2) { animation-delay: -0.16s; }
         @keyframes typing { 0%, 80%, 100% { transform: scale(0); } 40% { transform: scale(1); } }
         
-        #sidebar { transition: width 0.3s cubic-bezier(0.4, 0, 0.2, 1), transform 0.3s cubic-bezier(0.4, 0, 0.2, 1), opacity 0.2s ease-in-out; overflow: hidden; white-space: nowrap; }
+        #sidebar { transition: width 0.3s cubic-bezier(0.4, 0, 0.2, 1), opacity 0.2s ease-in-out; overflow: hidden; white-space: nowrap; }
         @media (min-width: 768px) {
             #sidebar.closed { width: 0; opacity: 0; border-right: 0; }
             #sidebar.open { width: 16rem; opacity: 1; }
         }
         @media (max-width: 767px) {
-            #sidebar { position: absolute; height: 100%; z-index: 40; }
-            #sidebar.closed { transform: translateX(-100%); }
+            #sidebar { position: absolute; height: 100%; z-index: 40; transform: translateX(-100%); transition: transform 0.3s ease-in-out; }
             #sidebar.open { transform: translateX(0); }
         }
         .no-scrollbar::-webkit-scrollbar { display: none; }
-        .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+        .prose p { margin-bottom: 0.5em; }
     </style>
 </head>
 <body class="h-screen flex overflow-hidden relative text-sm md:text-base">
@@ -49,9 +66,7 @@
                 <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" class="w-4 h-4"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4.5v15m7.5-7.5h-15" /></svg>
                 Новый чат
             </button>
-            <button onclick="toggleSidebar()" class="md:hidden ml-2 p-2 text-slate-400 hover:text-white">
-                <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" class="w-6 h-6"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" /></svg>
-            </button>
+            <button onclick="toggleSidebar()" class="md:hidden ml-2 p-2 text-slate-400 hover:text-white">✕</button>
         </div>
         <div class="flex-1 overflow-y-auto no-scrollbar px-2 py-2 space-y-2">
             <div class="px-3 py-2 text-xs font-semibold text-slate-500 uppercase tracking-wider">История</div>
@@ -60,7 +75,7 @@
         <div class="p-4 border-t border-slate-800">
             <div class="flex items-center gap-3 text-slate-400 hover:text-white cursor-pointer transition-colors">
                 <div class="w-8 h-8 rounded-full bg-gradient-to-br from-purple-500 to-blue-500 flex-shrink-0"></div>
-                <span class="text-sm font-medium">Киноман</span>
+                <span class="text-sm font-medium">Пользователь</span>
             </div>
         </div>
     </aside>
@@ -68,6 +83,7 @@
     <!-- MAIN -->
     <main class="flex-1 flex flex-col h-full relative bg-[#0f172a] min-w-0">
         <div id="overlay" onclick="toggleSidebar()" class="absolute inset-0 bg-black/50 z-30 hidden md:hidden transition-opacity"></div>
+        
         <header class="bg-slate-900/80 backdrop-blur border-b border-slate-800 p-4 flex items-center gap-4 z-20 h-16">
             <button onclick="toggleSidebar()" class="p-2 -ml-2 text-slate-400 hover:text-white hover:bg-slate-800 rounded-md transition-colors">
                 <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" class="w-6 h-6"><path stroke-linecap="round" stroke-linejoin="round" d="M3.75 6.75h16.5M3.75 12h16.5m-16.5 5.25h16.5" /></svg>
@@ -82,7 +98,7 @@
                 </div>
                 <div class="py-2 px-0 text-slate-200">
                     <p class="text-lg font-medium mb-2">Привет! Я твой персональный кинокритик.</p>
-                    <p class="text-slate-400">Спроси меня о новинках кино, попроси подборку ужастиков или узнай рейтинг любимого сериала.</p>
+                    <p class="text-slate-400">Спроси меня о новинках, ужастиках или подборке на вечер.</p>
                 </div>
             </div>
         </div>
@@ -95,12 +111,19 @@
                         <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" viewBox="0 0 20 20" fill="currentColor"><path d="M10.894 2.553a1 1 0 00-1.788 0l-7 14a1 1 0 001.169 1.409l5-1.429A1 1 0 009 15.571V11a1 1 0 112 0v4.571a1 1 0 00.725.962l5 1.428a1 1 0 001.17-1.408l-7-14z" /></svg>
                     </button>
                 </form>
-                <p class="text-center text-slate-600 text-xs mt-2">AI может допускать ошибки. Проверяйте информацию.</p>
+                <p class="text-center text-slate-600 text-xs mt-2">AI может ошибаться. Проверяйте информацию.</p>
             </div>
         </div>
     </main>
 
     <script>
+        // Идентификация пользователя
+        let userId = localStorage.getItem('gemini_user_id');
+        if (!userId) {
+            userId = 'user_' + Math.random().toString(36).substr(2, 9);
+            localStorage.setItem('gemini_user_id', userId);
+        }
+
         const chatForm = document.getElementById('chatForm');
         const userInput = document.getElementById('userInput');
         const chatContainer = document.getElementById('chatContainer');
@@ -111,11 +134,9 @@
         const welcomeMessage = document.getElementById('welcomeMessage');
 
         let isFirstMessageInSession = true;
-        let currentChatTitle = null;
-        
-        // 1. АКТИВНАЯ СЕССИЯ (Это ключ к решению проблемы!)
-        let activeSessionId = Date.now();
+        let currentSessionId = Date.now();
 
+        // --- Управление сайдбаром ---
         function initSidebar() {
             if (window.innerWidth < 768) { sidebar.classList.remove('open'); sidebar.classList.add('closed'); } 
             else { sidebar.classList.add('open'); sidebar.classList.remove('closed'); }
@@ -132,48 +153,50 @@
             }
         }
 
+        // --- Новый чат и История ---
         function startNewChat() {
-            // СМЕНА ID: Все старые процессы typeWriter увидят это изменение и остановятся
-            activeSessionId = Date.now();
-
-            if (currentChatTitle) addChatToHistory(currentChatTitle);
-            
+            currentSessionId = Date.now(); // Смена сессии (старые запросы игнорируются)
             chatContainer.innerHTML = '';
             welcomeMessage.style.display = 'flex';
             chatContainer.appendChild(welcomeMessage);
-            
             isFirstMessageInSession = true;
-            currentChatTitle = null;
             submitBtn.disabled = false;
-
             if (window.innerWidth < 768) toggleSidebar();
             userInput.focus();
         }
 
-        function addChatToHistory(title) {
-            const historyItem = document.createElement('button');
-            historyItem.className = "w-full text-left px-3 py-2 text-sm text-slate-300 hover:bg-slate-800 rounded-md truncate transition-colors flex items-center gap-2 group animate-fade-in";
-            const shortTitle = title.length > 28 ? title.substring(0, 28) + '...' : title;
-            historyItem.innerHTML = `
-                <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" class="w-4 h-4 shrink-0 text-slate-500 group-hover:text-slate-300 transition-colors"><path stroke-linecap="round" stroke-linejoin="round" d="M7.5 8.25h9m-9 3H12m-9.75 1.51c0 1.6 1.123 2.994 2.707 3.227 1.129.166 2.27.293 3.423.379.35.026.67.21.865.501L12 21l2.755-4.133a1.14 1.14 0 01.865-.501 48.172 48.172 0 003.423-.379c1.584-.233 2.707-1.626 2.707-3.228V6.741c0-1.602-1.123-2.995-2.707-3.228A48.394 48.394 0 0012 3c-2.392 0-4.744.175-7.043.513C3.373 3.746 2.25 5.14 2.25 6.741v6.018z" /></svg>
-                <span class="truncate">${shortTitle}</span>
-            `;
-            chatHistoryList.insertBefore(historyItem, chatHistoryList.firstChild);
+        // Визуальное добавление в историю (заглушка)
+        // В будущем тут нужно делать запрос к API: /api/get_history
+        function addToHistoryUI(text) {
+            const btn = document.createElement('button');
+            btn.className = "w-full text-left px-3 py-2 text-sm text-slate-300 hover:bg-slate-800 rounded-md truncate transition-colors flex items-center gap-2 group animate-fade-in";
+            const shortTitle = text.length > 25 ? text.substring(0, 25) + '...' : text;
+            btn.innerHTML = `<span class="truncate">${shortTitle}</span>`;
+            
+            // Обработчик клика по истории (Заглушка)
+            btn.onclick = () => {
+                alert("Чтобы загрузить старый чат, нужно реализовать эндпоинт /api/get_chat в backend/main.py. Сейчас история хранится в базе, но не отдается на фронт.");
+            };
+            
+            chatHistoryList.insertBefore(btn, chatHistoryList.firstChild);
         }
 
+        // --- Создание блоков сообщений ---
         function createMessageBlock(sender) {
             const isUser = sender === 'user';
             const wrapperDiv = document.createElement('div');
             wrapperDiv.className = `flex gap-4 max-w-3xl mx-auto ${isUser ? 'flex-row-reverse' : ''} animate-fade-in`;
+            
             const avatarDiv = document.createElement('div');
             avatarDiv.className = `w-8 h-8 rounded-full flex items-center justify-center flex-shrink-0 ${isUser ? 'bg-slate-600' : 'bg-gradient-to-tr from-blue-500 to-purple-600'}`;
-            avatarDiv.innerHTML = isUser ? `<svg class="w-4 h-4 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z"></path></svg>` : `<span class="text-xs font-bold text-white">AI</span>`;
+            avatarDiv.innerHTML = isUser ? '👤' : '<span class="text-xs font-bold text-white">AI</span>';
+            
             const contentDiv = document.createElement('div');
-            if (isUser) {
-                contentDiv.className = `p-4 shadow-md max-w-[85%] bg-blue-600 text-white rounded-2xl rounded-tr-none`;
-            } else {
-                contentDiv.className = `py-2 px-0 text-slate-200 prose w-full leading-7`;
-            }
+            // User: пузырь, AI: прозрачный текст
+            contentDiv.className = isUser 
+                ? `p-4 shadow-md max-w-[85%] bg-blue-600 text-white rounded-2xl rounded-tr-none`
+                : `py-2 px-0 text-slate-200 w-full`;
+
             wrapperDiv.appendChild(avatarDiv);
             wrapperDiv.appendChild(contentDiv);
             chatContainer.appendChild(wrapperDiv);
@@ -184,45 +207,106 @@
         function createLoadingBlock() {
             const wrapperDiv = document.createElement('div');
             wrapperDiv.className = `flex gap-4 max-w-3xl mx-auto animate-fade-in`;
-            wrapperDiv.id = "temp-loading-block"; 
             const avatarDiv = document.createElement('div');
             avatarDiv.className = `w-8 h-8 rounded-full flex items-center justify-center flex-shrink-0 bg-gradient-to-tr from-blue-500 to-purple-600`;
             avatarDiv.innerHTML = `<span class="text-xs font-bold text-white">AI</span>`;
-            const dotsContainer = document.createElement('div');
-            dotsContainer.className = `flex items-center h-8 ml-0`;
-            dotsContainer.innerHTML = `<div class="flex items-center gap-1"><div class="w-2 h-2 bg-slate-400 rounded-full typing-dot"></div><div class="w-2 h-2 bg-slate-400 rounded-full typing-dot"></div><div class="w-2 h-2 bg-slate-400 rounded-full typing-dot"></div></div>`;
+            const dots = document.createElement('div');
+            dots.className = `flex items-center h-8 ml-0`;
+            dots.innerHTML = `<div class="flex items-center gap-1"><div class="w-2 h-2 bg-slate-400 rounded-full typing-dot"></div><div class="w-2 h-2 bg-slate-400 rounded-full typing-dot"></div><div class="w-2 h-2 bg-slate-400 rounded-full typing-dot"></div></div>`;
             wrapperDiv.appendChild(avatarDiv);
-            wrapperDiv.appendChild(dotsContainer);
+            wrapperDiv.appendChild(dots);
             chatContainer.appendChild(wrapperDiv);
             chatContainer.scrollTop = chatContainer.scrollHeight;
-            return wrapperDiv; 
+            return wrapperDiv;
         }
 
-        // !!! ВАЖНОЕ ИСПРАВЛЕНИЕ: ПРОВЕРКА SESSION ID ВНУТРИ ПЕЧАТИ !!!
+        // --- ГЛАВНАЯ ФУНКЦИЯ ОТРИСОВКИ JSON ---
+        async function renderJsonResponse(container, data, sessionId) {
+            // 1. Вступление (Печатаем быстро)
+            if (data.init_message) {
+                const p = document.createElement('div');
+                p.className = 'prose mb-4 text-slate-200 leading-7';
+                container.appendChild(p);
+                await typeWriter(p, data.init_message, sessionId);
+            }
+
+            // 2. Карточки фильмов
+            if (data.movies && data.movies.length > 0) {
+                for (const movie of data.movies) {
+                    if (sessionId !== currentSessionId) return;
+
+                    const card = document.createElement('div');
+                    card.className = 'movie-card'; // Скрыт (opacity: 0)
+                    
+                    const googleLink = `https://www.google.com/search?q=${encodeURIComponent(movie.title + " смотреть онлайн")}`;
+                    const ratingHtml = movie.rating ? `<span class="movie-rating">${movie.rating}</span>` : '';
+                    const seasonHtml = movie.sizon ? `<span class="text-xs bg-slate-700 px-2 py-0.5 rounded text-slate-300">${movie.sizon}</span>` : '';
+
+                    card.innerHTML = `
+                        <div class="flex justify-between items-start">
+                            <a href="${googleLink}" target="_blank" class="movie-title hover:underline">${movie.title}</a>
+                            ${ratingHtml}
+                        </div>
+                        <div class="movie-info mt-1">
+                            <span>${movie.year || ''}</span>
+                            <span class="text-slate-500">•</span>
+                            <span>${movie.genre || ''}</span>
+                            ${seasonHtml}
+                        </div>
+                        <div class="movie-desc">${movie.description || ''}</div>
+                    `;
+
+                    container.appendChild(card);
+                    
+                    // Анимация появления
+                    // Небольшая задержка, чтобы браузер успел отрендерить элемент перед добавлением класса
+                    await new Promise(r => requestAnimationFrame(() => {
+                        card.classList.add('show');
+                        r();
+                    }));
+                    
+                    chatContainer.scrollTop = chatContainer.scrollHeight;
+                    await new Promise(r => setTimeout(r, 200)); // Пауза между карточками
+                }
+            }
+
+            // 3. Заключение
+            if (data.final_message) {
+                if (sessionId !== currentSessionId) return;
+                const p = document.createElement('div');
+                p.className = 'prose mt-4 text-slate-200 leading-7';
+                container.appendChild(p);
+                await typeWriter(p, data.final_message, sessionId);
+            }
+        }
+
+        // Функция печати текста
         function typeWriter(element, text, sessionId) {
             return new Promise((resolve) => {
-                const speed = 5;
                 let i = 0;
-                const step = 3; 
+                const speed = 10; // Скорость печати (чем меньше, тем быстрее)
+                const step = 4;   // Символов за раз
 
                 function type() {
-                    // ПРОВЕРКА: Если мы уже в другом чате (ID изменился), прекращаем печать
-                    if (sessionId !== activeSessionId) {
-                        return; 
-                    }
+                    if (sessionId !== currentSessionId) { return; } // Прерывание при смене чата
 
                     if (i < text.length) {
-                        const isNearBottom = chatContainer.scrollHeight - chatContainer.scrollTop - chatContainer.clientHeight < 100;
-                        const currentText = text.substring(0, i + step);
-                        element.innerHTML = marked.parse(currentText);
+                        // Отрезаем кусок текста
+                        const chunk = text.substring(0, i + step);
+                        // Рендерим Markdown
+                        element.innerHTML = marked.parse(chunk);
+                        // Открываем ссылки в новом окне
                         element.querySelectorAll('a').forEach(a => a.setAttribute('target', '_blank'));
+                        
                         i += step;
+                        
+                        // Умный скролл (если мы внизу)
+                        const isNearBottom = chatContainer.scrollHeight - chatContainer.scrollTop - chatContainer.clientHeight < 150;
                         if (isNearBottom) chatContainer.scrollTop = chatContainer.scrollHeight;
+                        
                         setTimeout(type, speed);
                     } else {
                         element.innerHTML = marked.parse(text);
-                        const isNearBottom = chatContainer.scrollHeight - chatContainer.scrollTop - chatContainer.clientHeight < 100;
-                        if (isNearBottom) chatContainer.scrollTop = chatContainer.scrollHeight;
                         resolve();
                     }
                 }
@@ -230,22 +314,7 @@
             });
         }
 
-        function makeHeadersClickable(element) {
-            const headers = element.querySelectorAll('h3');
-            headers.forEach(header => {
-                let query = header.innerText.replace(/^\d+\.\s*/, '').replace('🎬', '').trim();
-                const link = document.createElement('a');
-                link.href = `https://www.google.com/search?q=${encodeURIComponent(query + " смотреть онлайн")}`;
-                link.target = '_blank';
-                link.className = 'movie-link';
-                link.title = "Найти фильм";
-                link.innerHTML = header.innerHTML;
-                header.innerHTML = '';
-                header.appendChild(link);
-            });
-            element.querySelectorAll('a:not(.movie-link)').forEach(a => a.setAttribute('target', '_blank'));
-        }
-
+        // --- ОБРАБОТКА ОТПРАВКИ ---
         chatForm.addEventListener('submit', async (e) => {
             e.preventDefault();
             if (submitBtn.disabled) return;
@@ -253,64 +322,62 @@
             const text = userInput.value.trim();
             if (!text) return;
 
-            // ЗАПОМИНАЕМ ID СЕССИИ на момент отправки
-            const requestSessionId = activeSessionId;
+            // Запоминаем ID сессии, чтобы потом проверить, не сменили ли чат
+            const requestSessionId = currentSessionId;
 
+            // Логика "первого сообщения"
             if (isFirstMessageInSession) {
-                currentChatTitle = text;
+                addToHistoryUI(text);
                 isFirstMessageInSession = false;
             }
             if (welcomeMessage) welcomeMessage.style.display = 'none';
 
-            const userMsgDiv = createMessageBlock('user');
-            userMsgDiv.textContent = text;
+            // Рисуем сообщение юзера
+            createMessageBlock('user').textContent = text;
             userInput.value = '';
             userInput.style.height = 'auto'; 
             submitBtn.disabled = true;
 
+            // Рисуем точки
             const loadingBlock = createLoadingBlock();
 
             try {
                 const response = await fetch('http://127.0.0.1:8000/api/recommend', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ query: text })
+                    body: JSON.stringify({ 
+                        query: text,
+                        user_id: userId 
+                    })
                 });
 
                 if (!response.ok) {
-                    const errorData = await response.json();
-                    throw new Error(errorData.detail || 'Ошибка сервера');
+                    const err = await response.json();
+                    throw new Error(err.detail || 'Ошибка сервера');
                 }
                 
                 const data = await response.json();
-                const fullText = data.response;
+                const resultJson = data.response; // Это наш объект {init_message, movies...}
 
-                // !!! ПРОВЕРКА ПЕРЕД РИСОВАНИЕМ !!!
-                // Если пользователь нажал "Новый чат", пока мы ждали ответ,
-                // то activeSessionId изменился, и мы не должны ничего рисовать.
-                if (requestSessionId === activeSessionId) {
-                    loadingBlock.remove();
-                    const aiMsgDiv = createMessageBlock('ai');
-                    // Передаем ID внутрь typeWriter, чтобы он тоже мог остановиться
-                    await typeWriter(aiMsgDiv, fullText, requestSessionId); 
-                    
-                    if (requestSessionId === activeSessionId) {
-                        makeHeadersClickable(aiMsgDiv);
-                    }
+                // Если пользователь НЕ нажал "Новый чат" пока мы ждали
+                if (requestSessionId === currentSessionId) {
+                    loadingBlock.remove(); // Убираем точки
+                    const aiMsgDiv = createMessageBlock('ai'); // Создаем контейнер
+                    // Запускаем красивый рендер JSON
+                    await renderJsonResponse(aiMsgDiv, resultJson, requestSessionId);
                 } else {
-                    // Если чат уже сброшен, просто чистим мусор (точки)
                     loadingBlock.remove();
                 }
 
             } catch (error) {
-                if (requestSessionId === activeSessionId) {
+                if (requestSessionId === currentSessionId) {
                     loadingBlock.remove(); 
                     const errorDiv = createMessageBlock('ai');
-                    errorDiv.textContent = error.message || "Произошла ошибка соединения.";
+                    errorDiv.textContent = error.message || "Ошибка сети.";
                     errorDiv.classList.add('text-red-400');
                 }
             } finally {
-                if (requestSessionId === activeSessionId) {
+                if (requestSessionId === currentSessionId) {
                     submitBtn.disabled = false;
                     userInput.focus();
                 }
