@@ -2,9 +2,9 @@ from tortoise import fields
 from tortoise.models import Model
 
 class History(Model):
-    id = fields.IntField(pk=True)
-    long_history = fields.TextField(null=True)
-    short_history = fields.TextField(null=True)
+    user_id = fields.CharField(pk=True, max_length=255)
+    long_history = fields.JSONField(default=list)
+    short_history = fields.TextField(default="")
 
 class Meta:
-    table = "History_user"
+    table = "history_user"

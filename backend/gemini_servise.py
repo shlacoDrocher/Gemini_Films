@@ -7,6 +7,7 @@ import re
 import json
 import asyncio
 import datetime
+import database as db
 
 load_dotenv()
 
@@ -22,6 +23,10 @@ system_instruction_template = """
     РЕЖИМ: СТРОГОЕ ИЗВЛЕЧЕНИЕ ФАКТОВ.
 
     Ты — эксперт-кинокритик с безупречным вкусом. Твоя задача — подбирать релевантные фильмы и аниме по запросу пользователя, используя Google Search для поиска самой актуальной информации.
+
+    ПРАВИЛА ОБЩЕНИЯ:
+    1. Если пользователь тебе пишет без явных указаний например: Привет, ку, здорова и тому подобное,
+    т.е. приветствием то ты отвечаешь ему тоже приветствием и интересуешься что ему нужно.
 
     ПРАВИЛА КОНТЕНТА:
     1. Искать контент 18+ (хентай, эротика) разрешено ТОЛЬКО при прямом и явном запросе пользователя. В остальных случаях — строгий запрет.
@@ -67,7 +72,7 @@ system_instruction_template = """
     Важно: никаких строк или эмодзи вне JSON. Строго валидный JSON.
     """
 
-async def get_movie_recommendation(user_query: str) -> dict:
+async def get_movie_recommendation(user_query: str, user_profile: str = "") -> dict:
     try:
         # 1. Обновляем даты (чтобы скрипт знал, какой сегодня день, даже если работает месяц без перезагрузки)
         current_year = datetime.datetime.now().year
@@ -81,6 +86,15 @@ async def get_movie_recommendation(user_query: str) -> dict:
             start_year=start_year
         )
 
+        memory_block = ""
+        if user_profile:
+            memory_block = f"""
+            ВАЖНО! УЧИТЫВАЙ ВКУСЫ ПОЛЬЗОВАТЕЛЯ:
+            {user_profile}
+            (Но если пользователь в этом запросе просит другое — слушай текущий запрос)
+            """
+        final_system_instruction = system_instruction + memory_block
+
         enhanced_query = (
             f"Сегодня {today_date}. Найди фильмы по запросу: '{user_query}'. "
             f"Сначала ищи новинки {current_year} года. "
@@ -93,7 +107,7 @@ async def get_movie_recommendation(user_query: str) -> dict:
                 model='gemini-2.5-pro',
                 contents=enhanced_query,
                 config=types.GenerateContentConfig(
-                    system_instruction=system_instruction,
+                    system_instruction=final_system_instruction,
                     temperature=0.3, 
                     tools=[
                         types.Tool(
@@ -166,6 +180,7 @@ async def update_user_memory(current_short_memory: str, last_user_msg: str, last
         - Если нейросеть предложила фильм, и пользователь его запросил — это релевантно.
         - Объедини старый профиль и новые выводы в один короткий текст.
         - Не пиши "Пользователь попросил", пиши сразу факты: "Предпочитает ...".
+        - Если пользователь просит чтобы ему отвечала нейросеть в какой-то другой манере(стиле) общения, то ты это тоже добавляешь.
     """
     try:
         response = await client.aio.models.generate_content(
@@ -178,3 +193,38 @@ async def update_user_memory(current_short_memory: str, last_user_msg: str, last
     except Exception as e:
         print(f"Ошибка обновления памяти: {e}")
         return current_short_memory
+    
+async def process_user_message(user_id: str, message: str):
+    
+    current_memory = await db.get_short_memory(user_id)
+    print(f"Текущая память пользователя: {current_memory}")
+
+    ai_response = await get_movie_recommendation(
+        user_query=message, 
+        user_profile=current_memory
+    )
+    if "error" in ai_response:
+        return ai_response
+    
+    await db.add_message(user_id, "user", message)
+    total_messages_count = db.add_message(user_id, "model", ai_response)
+
+    should_update = (total_messages_count <= 2) or (total_messages_count % 10 == 0)
+
+    if should_update:
+        print(f"--- [INFO] Запуск анализатора памяти (Сообщений: {total_messages_count}) ---")
+
+        new_memory = await update_user_memory(
+            current_short_memory=current_memory,
+            last_user_msg=message,
+            last_ai_json=ai_response
+        )
+
+        if new_memory != current_memory:
+            await db.update_short_memory(user_id, new_memory)
+            print("Память в базе обновлена!")
+
+    else:
+        print(f"--- [SKIP] Пропуск анализа памяти. Ждем следующего цикла. ---")
+
+    return ai_response
