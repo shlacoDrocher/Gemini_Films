@@ -2,14 +2,14 @@ from database.models import ChatSession, User
 import uuid
 
 # --- Работа с пользователем ---
-async def get_user_memory(user_id: str) -> str:
-    user, _ = await User.get_or_create(id=user_id)
-    return user.short_memory
+async def get_user_memory(chat_id: str) -> str:
+    chat, _ = await ChatSession.get_or_create(id=chat_id)
+    return chat.short_memory
 
-async def update_user_memory(user_id: str, new_memory: str):
-    user, _ = await User.get_or_create(id=user_id)
-    user.short_memory = new_memory
-    await user.save()
+async def update_user_memory(chat_id: str, new_memory: str):
+    chat, _ = await ChatSession.get_or_create(id=chat_id)
+    chat.short_memory = new_memory
+    await chat.save()
 
 # --- Работа с чатами ---
 async def create_chat(user_id: str, title: str = "Новый чат") -> str:

@@ -170,14 +170,16 @@ async def update_user_memory(current_short_memory: str, last_user_msg: str, last
 async def process_user_message(user_id: str, chat_id: str, message: str):
     
     # 1. Берем память (вкусы) из профиля пользователя
-    current_memory = await db.get_user_memory(user_id)
+    current_memory = ""
+    if chat_id:
+        current_memory = await db.get_user_memory(chat_id)
     print(f"Память user[{user_id}]: {current_memory}")
 
     # 2. Если chat_id не передан (новый чат), создаем его
     is_new_chat = False
     if not chat_id:
         # Генерируем название на основе первого сообщения (обрезаем до 30 символов)
-        title = message[:30] + "..." if len(message) > 30 else message
+        title = message
         chat_id = await db.create_chat(user_id, title)
         is_new_chat = True
 
@@ -197,7 +199,7 @@ async def process_user_message(user_id: str, chat_id: str, message: str):
         print("--- Анализ вкусов ---")
         new_mem = await update_user_memory(current_memory, message, ai_response)
         if new_mem != current_memory:
-            await db.update_user_memory(user_id, new_mem)
+            await db.update_user_memory(chat_id, new_mem)
 
     # Возвращаем результат + ID чата (чтобы фронтенд знал, какой чат открыт)
     return {**ai_response, "chat_id": chat_id, "is_new": is_new_chat}
