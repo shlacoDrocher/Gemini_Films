@@ -6,5 +6,5 @@ class History(Model):
     long_history = fields.JSONField(default=list)
     short_history = fields.TextField(default="")
 
-class Meta:
-    table = "history_user"
+    class Meta:
+        table = "history_user"
