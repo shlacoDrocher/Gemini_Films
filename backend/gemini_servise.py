@@ -93,17 +93,14 @@ async def get_movie_recommendation(user_query: str, user_profile: str = "") -> d
 
         memory_block = ""
         if user_profile:
-            memory_block = f"""
-            ВАЖНО! УЧИТЫВАЙ ВКУСЫ ПОЛЬЗОВАТЕЛЯ:
-            {user_profile}
-            (Но если пользователь в этом запросе просит другое — слушай текущий запрос)
-            """
-        final_system_instruction = system_instruction + memory_block
+            memory_block = f"ВКУСЫ ПОЛЬЗОВАТЕЛЯ: {user_profile}. (Учитывай их, но приоритет — текущему запросу)."
+        
+        final_instruction = system_instruction + memory_block
 
         enhanced_query = (
             f"Сегодня {today_date}. Найди фильмы по запросу: '{user_query}'. "
             f"Сначала ищи новинки {current_year} года. "
-            f"Для КАЖДОГО найденного фильма найди точный числовой рейтинг (numerical rating) на Кинопоиск и IMDb. "
+            f"Для КАЖДОГО найденного фильма найди точный рейтинг на Кинопоиск и IMDb. "
             f"Если фильм вышел, рейтинг обязан быть."
         )
 
@@ -112,64 +109,35 @@ async def get_movie_recommendation(user_query: str, user_profile: str = "") -> d
                 model='gemini-2.5-pro',
                 contents=enhanced_query,
                 config=types.GenerateContentConfig(
-                    system_instruction=final_system_instruction,
+                    system_instruction=final_instruction,
                     temperature=0.3, 
-                    tools=[
-                        types.Tool(
-                            google_search=types.GoogleSearch()
-                        )
-                    ],
-                    response_schema = MovieList
+                    tools=[types.Tool(google_search=types.GoogleSearch())],
+                    response_schema=MovieList
                 ),
             ),
-            timeout=60.0
+            timeout=90.0
         )
         
         result_text = response.text
+        cleaned_text = result_text.replace("```json", "").replace("```", "").strip()
         
-        # Регулярное выражение ищет контент внутри ```...```
-        # флаг re.DOTALL позволяет точке (.) захватывать переносы строк
-        # флаг re.IGNORECASE делает поиск нечувствительным к регистру (json/JSON)
-        match = re.search(r"```(?:json)?\s*(.*?)```", result_text, re.DOTALL | re.IGNORECASE)
-        
-        # Если нашли блок кода, берем содержимое (группа 1), иначе берем весь текст
-        cleaned_text = match.group(1).strip() if match else result_text.strip()
-        
-        print(cleaned_text)
-
         try:
             result_dict = json.loads(cleaned_text)
-        
         except json.JSONDecodeError:
-             return {"error": "Модель вернула некорректный JSON."}
+             return {"error": "Ошибка: Нейросеть вернула неверный формат данных."}
         
         movie_data = MovieList.model_validate(result_dict)
-        print("--- Pydantic Валидация УСПЕШНА ---")
-            
-        data = movie_data.model_dump()
-        
-        # return {
-        #     "init_message": data["init_message"],
-        #     "movies": data["movies"],
-        #     "final_message": data["final_message"]
-        # }
-        return data
+        return movie_data.model_dump()
 
-    except ValidationError as e:
-        print("\n--- Ошибка Валидации Pydantic ---")
-        print(e)
-        return {"error": "Ошибка структуры данных."}
-    
+    except ValidationError:
+        return {"error": "Ошибка структуры данных от нейросети."}
     except asyncio.TimeoutError:
-        print("--- [ERROR] Время вышло! Google не ответил. ---")
-        return {"error": "Сервер слишком долго не отвечает (Тайм-аут). Попробуйте повторить запрос."}
-            
+        return {"error": "Сервер поиска перегружен или медленный интернет. Попробуйте снова."}
     except Exception as e:
-        print(f"\n--- Произошла ошибка: {e} ---")
-        return {"error": f"Ошибка API: {str(e)}"}
+        return {"error": f"Внутренняя ошибка сервиса: {str(e)}"}
     
 async def update_user_memory(current_short_memory: str, last_user_msg: str, last_ai_json: dict) -> str:
-    ai_answer_str = json.dumps(last_ai_json, ensure_ascii=False)
+    ai_str = json.dumps(last_ai_json, ensure_ascii=False)
     analyzer_prompt = f"""
     Ты аналитик предпочтений вкуса для пользователя.
     Твоя задача обновлять предпочтения(профиль) пользователя.
@@ -177,7 +145,7 @@ async def update_user_memory(current_short_memory: str, last_user_msg: str, last
     
     2. ПОСЛЕДНИЙ ДИАЛОГ:
     Пользователь: {last_user_msg}
-    Нейросеть (JSON ответ): {ai_answer_str}
+    Нейросеть (JSON ответ): {ai_str}
 
     ЗАДАЧА:
     Проанализируй диалог. Изменился ли вкус пользователя? 
@@ -189,7 +157,7 @@ async def update_user_memory(current_short_memory: str, last_user_msg: str, last
     """
     try:
         response = await client.aio.models.generate_content(
-            model='gemini-1.5-flash',
+            model='gemini-2.0-flash',
             contents=analyzer_prompt
         )
         new_memory = response.text.strip()
@@ -199,45 +167,37 @@ async def update_user_memory(current_short_memory: str, last_user_msg: str, last
         print(f"Ошибка обновления памяти: {e}")
         return current_short_memory
     
-async def process_user_message(user_id: str, message: str):
+async def process_user_message(user_id: str, chat_id: str, message: str):
     
-    # 1. Получаем краткую память
-    current_memory = await db.get_short_memory(user_id)
-    print(f"Текущая память пользователя [{user_id}]: {current_memory}")
+    # 1. Берем память (вкусы) из профиля пользователя
+    current_memory = await db.get_user_memory(user_id)
+    print(f"Память user[{user_id}]: {current_memory}")
 
-    # 2. Получаем рекомендацию
-    ai_response = await get_movie_recommendation(
-        user_query=message, 
-        user_profile=current_memory
-    )
+    # 2. Если chat_id не передан (новый чат), создаем его
+    is_new_chat = False
+    if not chat_id:
+        # Генерируем название на основе первого сообщения (обрезаем до 30 символов)
+        title = message[:30] + "..." if len(message) > 30 else message
+        chat_id = await db.create_chat(user_id, title)
+        is_new_chat = True
+
+    # 3. Запрос к AI
+    ai_response = await get_movie_recommendation(message, current_memory)
     
     if "error" in ai_response:
-        return ai_response
+        # Возвращаем ошибку, но не сохраняем её в историю
+        return {**ai_response, "chat_id": chat_id} 
     
-    # 3. Сохраняем в историю (Long Term Memory)
-    await db.add_message(user_id, "user", message)
-    # add_message возвращает кол-во сообщений, но его нужно await
-    total_messages_count = await db.add_message(user_id, "model", ai_response) 
+    # 4. Сохраняем переписку в КОНКРЕТНЫЙ ЧАТ
+    await db.add_message_to_chat(chat_id, "user", message)
+    total_msgs = await db.add_message_to_chat(chat_id, "model", ai_response)
 
-    # 4. Решаем, обновлять ли "Профиль вкусов" (Short Term Memory)
-    # Обновляем каждый 3-й запрос, чтобы не спамить
-    should_update = (total_messages_count > 0) and (total_messages_count % 6 == 0)
+    # 5. Обновляем память (только каждый 2-й запрос)
+    if total_msgs > 0 and total_msgs % 2 == 0:
+        print("--- Анализ вкусов ---")
+        new_mem = await update_user_memory(current_memory, message, ai_response)
+        if new_mem != current_memory:
+            await db.update_user_memory(user_id, new_mem)
 
-    if should_update:
-        print(f"--- [INFO] Запуск анализатора памяти... ---")
-        
-        # Запускаем в фоне, чтобы не задерживать ответ пользователю? 
-        # Пока сделаем синхронно для надежности.
-        new_memory = await update_user_memory(
-            current_short_memory=current_memory,
-            last_user_msg=message,
-            last_ai_json=ai_response
-        )
-
-        if new_memory != current_memory:
-            await db.update_short_memory(user_id, new_memory)
-            print("Память в базе обновлена!")
-    else:
-        print(f"--- [SKIP] Пропуск анализа памяти. ---")
-
-    return ai_response
+    # Возвращаем результат + ID чата (чтобы фронтенд знал, какой чат открыт)
+    return {**ai_response, "chat_id": chat_id, "is_new": is_new_chat}

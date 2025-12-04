@@ -1,46 +1,51 @@
-from database.models import History,User
+from database.models import ChatSession, User
+import uuid
 
-async def get_short_memory(user_id: str) -> str:
+# --- Работа с пользователем ---
+async def get_user_memory(user_id: str) -> str:
     user, _ = await User.get_or_create(id=user_id)
-    history, _ = await History.get_or_create(
-        user=user,
-        defaults = {"short_history": "", "long_history": []}
-    )
-    return history.short_history
+    return user.short_memory
 
-async def add_message(user_id: str, role: str, content: dict | str):
+async def update_user_memory(user_id: str, new_memory: str):
     user, _ = await User.get_or_create(id=user_id)
-    history, _ = await History.get_or_create(user=user)
+    user.short_memory = new_memory
+    await user.save()
+
+# --- Работа с чатами ---
+async def create_chat(user_id: str, title: str = "Новый чат") -> str:
+    user, _ = await User.get_or_create(id=user_id)
+    chat_id = str(uuid.uuid4())
+    await ChatSession.create(id=chat_id, user=user, title=title, messages=[])
+    return chat_id
+
+async def get_user_chats(user_id: str):
+    user, _ = await User.get_or_create(id=user_id)
+    # Возвращаем только ID и Title для списка
+    return await ChatSession.filter(user=user).all().values("id", "title")
+
+async def get_chat_history(chat_id: str):
+    chat = await ChatSession.get_or_none(id=chat_id)
+    if chat:
+        return chat.messages
+    return []
+
+async def add_message_to_chat(chat_id: str, role: str, content: dict | str):
+    chat = await ChatSession.get_or_none(id=chat_id)
+    if not chat:
+        return 0
     
-    current_history = history.long_history
+    current_msgs = list(chat.messages)
+    current_msgs.append({"role": role, "content": content})
+    
+    chat.messages = current_msgs
+    await chat.save()
+    return len(current_msgs)
 
-    current_history.append({
-        "role": role,
-        "content": content
-    })
+async def update_chat_title(chat_id: str, new_title: str):
+    chat = await ChatSession.get_or_none(id=chat_id)
+    if chat:
+        chat.title = new_title
+        await chat.save()
 
-    # if len(current_history) > 20:
-    #     current_history = current_history[-20:]
-
-    history.long_history = current_history
-    await history.save()
-    return len(current_history)
-
-async def update_short_memory(user_id: str, new_memory: str):
-    user = await User.get(id=user_id)
-    history = await History.get_or_none(user=user)
-    if history:
-        history.short_history = new_memory
-        await history.save()
-
-async def reset_user_history(user_id: str):
-    user = await User.get(id=user_id)
-    history = await History.get_or_none(user=user)
-    if history:
-        history.long_history = []
-        history.short_history = ""
-        await history.save()
-
-async def delete_user_history(user_id: str):
-    user = await User.get(id=user_id)
-    await History.filter(user=user).delete()
+async def delete_chat(chat_id: str):
+    await ChatSession.filter(id=chat_id).delete()

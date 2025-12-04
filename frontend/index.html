@@ -13,69 +13,59 @@
         ::-webkit-scrollbar { width: 6px; }
         ::-webkit-scrollbar-track { background: transparent; }
         ::-webkit-scrollbar-thumb { background: #334155; border-radius: 3px; }
-        ::-webkit-scrollbar-thumb:hover { background: #475569; }
         
-        /* Карточка фильма */
         .movie-card {
-            background-color: #1e293b;
-            border: 1px solid #334155;
-            border-radius: 0.75rem;
-            padding: 1rem;
-            margin-top: 0.75rem;
-            margin-bottom: 0.75rem;
-            transition: all 0.2s;
-            opacity: 0; /* Скрыта по умолчанию для анимации */
-            transform: translateY(10px);
+            background-color: #1e293b; border: 1px solid #334155; border-radius: 0.75rem; padding: 1rem;
+            margin: 0.75rem 0; transition: all 0.2s; opacity: 0; transform: translateY(10px);
         }
-        /* Класс для запуска анимации появления */
-        .movie-card.show {
-            opacity: 1;
-            transform: translateY(0);
-        }
+        .movie-card.show { opacity: 1; transform: translateY(0); }
+        .movie-card:hover { border-color: #60a5fa; box-shadow: 0 4px 6px -1px rgba(0,0,0,0.2); }
         
-        .movie-card:hover { border-color: #60a5fa; box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1); }
-        .movie-title { color: #60a5fa; font-weight: 700; font-size: 1.1rem; margin-bottom: 0.25rem; }
-        .movie-info { color: #94a3b8; font-size: 0.85rem; display: flex; gap: 0.5rem; flex-wrap: wrap; align-items: center; }
-        .movie-rating { color: #fbbf24; font-weight: 600; background: rgba(251, 191, 36, 0.1); padding: 2px 6px; border-radius: 4px; font-size: 0.8rem; }
-        .movie-desc { color: #cbd5e1; margin-top: 0.75rem; line-height: 1.5; font-size: 0.95rem; }
-
+        .movie-title { color: #60a5fa; font-weight: 700; font-size: 1.1rem; }
+        .movie-rating { color: #fbbf24; background: rgba(251, 191, 36, 0.1); padding: 2px 6px; border-radius: 4px; font-size: 0.8rem; }
+        
         .typing-dot { animation: typing 1.4s infinite ease-in-out both; }
         .typing-dot:nth-child(1) { animation-delay: -0.32s; }
         .typing-dot:nth-child(2) { animation-delay: -0.16s; }
         @keyframes typing { 0%, 80%, 100% { transform: scale(0); } 40% { transform: scale(1); } }
         
-        #sidebar { transition: width 0.3s cubic-bezier(0.4, 0, 0.2, 1), opacity 0.2s ease-in-out; overflow: hidden; white-space: nowrap; }
-        @media (min-width: 768px) {
-            #sidebar.closed { width: 0; opacity: 0; border-right: 0; }
-            #sidebar.open { width: 16rem; opacity: 1; }
+        /* Меню действий с чатом */
+        .chat-action-menu {
+            opacity: 0; pointer-events: none; transition: all 0.2s;
         }
-        @media (max-width: 767px) {
-            #sidebar { position: absolute; height: 100%; z-index: 40; transform: translateX(-100%); transition: transform 0.3s ease-in-out; }
-            #sidebar.open { transform: translateX(0); }
+        /* Показываем меню при наведении на элемент истории или если меню активно */
+        .history-item:hover .chat-action-menu, .chat-action-menu.active {
+            opacity: 1; pointer-events: auto;
         }
+
+        #sidebar { transition: all 0.3s ease-in-out; overflow: hidden; white-space: nowrap; }
+        @media (min-width: 768px) { #sidebar.closed { width: 0; opacity: 0; } #sidebar.open { width: 16rem; opacity: 1; } }
+        @media (max-width: 767px) { #sidebar { position: absolute; height: 100%; z-index: 40; transform: translateX(-100%); } #sidebar.open { transform: translateX(0); } }
         .no-scrollbar::-webkit-scrollbar { display: none; }
-        .prose p { margin-bottom: 0.5em; }
     </style>
 </head>
 <body class="h-screen flex overflow-hidden relative text-sm md:text-base">
 
     <!-- SIDEBAR -->
     <aside id="sidebar" class="bg-slate-900 border-r border-slate-800 flex flex-col open w-64 shrink-0">
-        <div class="p-4 flex items-center justify-between">
-            <button onclick="startNewChat()" class="flex-1 flex items-center gap-2 border border-slate-700 hover:bg-slate-800 text-slate-200 rounded-lg px-3 py-3 transition-colors text-left text-sm font-medium">
+        <div class="p-4 flex justify-between items-center">
+            <button onclick="openNewChat()" class="flex-1 flex items-center gap-2 border border-slate-700 hover:bg-slate-800 text-slate-200 rounded-lg px-3 py-3 transition-colors text-sm font-medium">
                 <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" class="w-4 h-4"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4.5v15m7.5-7.5h-15" /></svg>
                 Новый чат
             </button>
-            <button onclick="toggleSidebar()" class="md:hidden ml-2 p-2 text-slate-400 hover:text-white">✕</button>
+            <button onclick="toggleSidebar()" class="md:hidden ml-2 p-2 text-slate-400">✕</button>
         </div>
-        <div class="flex-1 overflow-y-auto no-scrollbar px-2 py-2 space-y-2">
-            <div class="px-3 py-2 text-xs font-semibold text-slate-500 uppercase tracking-wider">История</div>
-            <div id="chatHistoryList" class="space-y-1"></div>
+        
+        <!-- СПИСОК ЧАТОВ -->
+        <div class="flex-1 overflow-y-auto no-scrollbar px-2 py-2 space-y-1" id="chatHistoryList">
+            <!-- Сюда JS загрузит чаты -->
+            <div class="text-center mt-4 text-slate-500 text-xs">Загрузка...</div>
         </div>
+
         <div class="p-4 border-t border-slate-800">
-            <div class="flex items-center gap-3 text-slate-400 hover:text-white cursor-pointer transition-colors">
-                <div class="w-8 h-8 rounded-full bg-gradient-to-br from-purple-500 to-blue-500 flex-shrink-0"></div>
-                <span class="text-sm font-medium">Пользователь</span>
+            <div class="flex items-center gap-3 text-slate-400">
+                <div class="w-8 h-8 rounded-full bg-gradient-to-br from-purple-500 to-blue-500"></div>
+                <span class="text-sm font-medium">Киноман</span>
             </div>
         </div>
     </aside>
@@ -85,225 +75,351 @@
         <div id="overlay" onclick="toggleSidebar()" class="absolute inset-0 bg-black/50 z-30 hidden md:hidden transition-opacity"></div>
         
         <header class="bg-slate-900/80 backdrop-blur border-b border-slate-800 p-4 flex items-center gap-4 z-20 h-16">
-            <button onclick="toggleSidebar()" class="p-2 -ml-2 text-slate-400 hover:text-white hover:bg-slate-800 rounded-md transition-colors">
+            <button onclick="toggleSidebar()" class="p-2 -ml-2 text-slate-400 hover:text-white hover:bg-slate-800 rounded-md">
                 <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" class="w-6 h-6"><path stroke-linecap="round" stroke-linejoin="round" d="M3.75 6.75h16.5M3.75 12h16.5m-16.5 5.25h16.5" /></svg>
             </button>
-            <h1 class="text-lg font-semibold text-transparent bg-clip-text bg-gradient-to-r from-blue-400 to-purple-500 cursor-default whitespace-nowrap">Gemini Films 🎬</h1>
+            <h1 class="text-lg font-semibold text-transparent bg-clip-text bg-gradient-to-r from-blue-400 to-purple-500 cursor-default">Gemini Films 🎬</h1>
         </header>
 
         <div id="chatContainer" class="flex-1 overflow-y-auto p-4 space-y-6 scroll-smooth pb-32">
+            <!-- Welcome -->
             <div id="welcomeMessage" class="flex gap-4 max-w-3xl mx-auto animate-fade-in mt-10">
-                <div class="w-8 h-8 rounded-full bg-gradient-to-tr from-blue-500 to-purple-600 flex items-center justify-center flex-shrink-0">
-                    <span class="text-xs font-bold text-white">AI</span>
-                </div>
+                <div class="w-8 h-8 rounded-full bg-gradient-to-tr from-blue-500 to-purple-600 flex items-center justify-center flex-shrink-0"><span class="text-xs font-bold text-white">AI</span></div>
                 <div class="py-2 px-0 text-slate-200">
                     <p class="text-lg font-medium mb-2">Привет! Я твой персональный кинокритик.</p>
-                    <p class="text-slate-400">Спроси меня о новинках, ужастиках или подборке на вечер.</p>
+                    <p class="text-slate-400">Напиши, что хочешь посмотреть, и я создам подборку.</p>
                 </div>
             </div>
         </div>
 
         <div class="absolute bottom-0 left-0 w-full bg-gradient-to-t from-[#0f172a] via-[#0f172a] to-transparent pt-10 pb-6 px-4 z-10">
             <div class="max-w-3xl mx-auto">
-                <form id="chatForm" class="relative flex items-end shadow-2xl rounded-xl bg-slate-800 border border-slate-700 focus-within:border-blue-500 focus-within:ring-1 focus-within:ring-blue-500 transition-all">
-                    <textarea id="userInput" rows="1" placeholder="Напиши запрос..." class="w-full bg-transparent text-white p-4 pr-12 resize-none outline-none max-h-32 overflow-y-auto" oninput="this.style.height = ''; this.style.height = this.scrollHeight + 'px'" onkeydown="if(event.key === 'Enter' && !event.shiftKey) { event.preventDefault(); document.getElementById('submitBtn').click(); }"></textarea>
-                    <button type="submit" id="submitBtn" class="absolute right-2 bottom-2 p-2 text-slate-400 hover:text-white hover:bg-blue-600 rounded-lg transition-colors disabled:opacity-50 disabled:cursor-not-allowed">
+                <form id="chatForm" class="relative flex items-end shadow-2xl rounded-xl bg-slate-800 border border-slate-700 focus-within:border-blue-500 transition-all">
+                    <textarea id="userInput" rows="1" placeholder="Напиши запрос..." class="w-full bg-transparent text-white p-4 pr-12 resize-none outline-none max-h-32 overflow-y-auto" oninput="this.style.height='';this.style.height=this.scrollHeight+'px'" onkeydown="if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();document.getElementById('submitBtn').click();}"></textarea>
+                    <button type="submit" id="submitBtn" class="absolute right-2 bottom-2 p-2 text-slate-400 hover:text-white hover:bg-blue-600 rounded-lg transition-colors disabled:opacity-50">
                         <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" viewBox="0 0 20 20" fill="currentColor"><path d="M10.894 2.553a1 1 0 00-1.788 0l-7 14a1 1 0 001.169 1.409l5-1.429A1 1 0 009 15.571V11a1 1 0 112 0v4.571a1 1 0 00.725.962l5 1.428a1 1 0 001.17-1.408l-7-14z" /></svg>
                     </button>
                 </form>
-                <p class="text-center text-slate-600 text-xs mt-2">AI может ошибаться. Проверяйте информацию.</p>
             </div>
         </div>
     </main>
 
     <script>
-        // Идентификация пользователя
+        // === ID ПОЛЬЗОВАТЕЛЯ ===
         let userId = localStorage.getItem('gemini_user_id');
         if (!userId) {
             userId = 'user_' + Math.random().toString(36).substr(2, 9);
             localStorage.setItem('gemini_user_id', userId);
         }
 
-        const chatForm = document.getElementById('chatForm');
-        const userInput = document.getElementById('userInput');
+        let activeChatId = null; // ID текущего открытого чата
         const chatContainer = document.getElementById('chatContainer');
-        const submitBtn = document.getElementById('submitBtn');
+        const welcomeMessage = document.getElementById('welcomeMessage');
+        const chatHistoryList = document.getElementById('chatHistoryList');
         const sidebar = document.getElementById('sidebar');
         const overlay = document.getElementById('overlay');
-        const chatHistoryList = document.getElementById('chatHistoryList');
-        const welcomeMessage = document.getElementById('welcomeMessage');
 
-        let isFirstMessageInSession = true;
-        let currentSessionId = Date.now();
-
-        // --- Управление сайдбаром ---
-        function initSidebar() {
-            if (window.innerWidth < 768) { sidebar.classList.remove('open'); sidebar.classList.add('closed'); } 
-            else { sidebar.classList.add('open'); sidebar.classList.remove('closed'); }
+        // === ИНИЦИАЛИЗАЦИЯ ИСТОРИИ С МЯГКОЙ ОБРАБОТКОЙ ОШИБОК ===
+        async function loadHistory() {
+            try {
+                const res = await fetch(`http://127.0.0.1:8000/api/chats/${userId}`);
+                if (!res.ok) throw new Error('Ошибка сети');
+                
+                const data = await res.json();
+                chatHistoryList.innerHTML = '';
+                
+                if (data.chats.length === 0) {
+                    chatHistoryList.innerHTML = '<div class="px-4 py-2 text-xs text-slate-500 text-center">История пуста</div>';
+                } else {
+                    data.chats.forEach(chat => renderHistoryItem(chat));
+                }
+            } catch (e) { 
+                console.warn("Server unavailable:", e);
+                // Показываем кнопку повтора вместо краша
+                chatHistoryList.innerHTML = `
+                    <div class="flex flex-col items-center justify-center p-4 text-center">
+                        <p class="text-xs text-red-400 mb-2">Ошибка соединения</p>
+                        <button onclick="loadHistory()" class="text-xs bg-slate-800 hover:bg-slate-700 px-3 py-1 rounded text-slate-300">Обновить</button>
+                    </div>
+                `;
+            }
         }
+        loadHistory();
         initSidebar();
 
-        function toggleSidebar() {
-            const isOpen = sidebar.classList.contains('open');
-            if (isOpen) {
-                sidebar.classList.remove('open'); sidebar.classList.add('closed'); overlay.classList.add('hidden');
+        // === ОТРИСОВКА ЭЛЕМЕНТА ИСТОРИИ (С МЕНЮ) ===
+        function renderHistoryItem(chat) {
+            const div = document.createElement('div');
+            div.className = "history-item group relative w-full text-left rounded-md transition-colors hover:bg-slate-800 flex items-center mb-1";
+            if (activeChatId === chat.id) div.classList.add('bg-slate-800'); // Подсветка активного
+
+            // Кнопка открытия чата
+            const btn = document.createElement('button');
+            btn.className = "flex-1 px-3 py-2 text-sm text-slate-300 truncate flex items-center gap-2";
+            btn.innerHTML = `<span class="truncate">${chat.title}</span>`;
+            btn.onclick = () => loadChat(chat.id);
+
+            // Кнопка меню (три точки)
+            const menuBtn = document.createElement('button');
+            menuBtn.className = "chat-action-menu p-2 text-slate-500 hover:text-white mr-1 rounded";
+            menuBtn.innerHTML = `
+                <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" class="w-4 h-4">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M6.75 12a.75.75 0 11-1.5 0 .75.75 0 011.5 0zM12.75 12a.75.75 0 11-1.5 0 .75.75 0 011.5 0zM18.75 12a.75.75 0 11-1.5 0 .75.75 0 011.5 0z" />
+                </svg>`;
+            
+            // Выпадающее меню удаления
+            const dropdown = document.createElement('div');
+            dropdown.className = "dropdown-menu absolute right-0 top-8 bg-slate-900 border border-slate-700 rounded shadow-lg z-50 p-1 hidden w-32";
+            dropdown.innerHTML = `
+                <button class="text-red-400 hover:bg-slate-800 px-2 py-2 text-xs w-full text-left rounded flex items-center gap-2 transition-colors">
+                    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" class="w-3 h-3"><path fill-rule="evenodd" d="M8.75 1A2.75 2.75 0 006 3.75v.443c-.795.077-1.584.176-2.365.298a.75.75 0 10.23 1.482l.149-.022.841 10.518A2.75 2.75 0 007.596 19h4.807a2.75 2.75 0 002.742-2.53l.841-10.52.149.023a.75.75 0 00.23-1.482A41.03 41.03 0 0014 4.193V3.75A2.75 2.75 0 0011.25 1h-2.5zM10 4c.84 0 1.673.025 2.5.075V3.75c0-.69-.56-1.25-1.25-1.25h-2.5c-.69 0-1.25.56-1.25 1.25v.325C8.327 4.025 9.16 4 10 4zM8.58 7.72a.75.75 0 00-1.5.06l.3 7.5a.75.75 0 101.5-.06l-.3-7.5zm4.34.06a.75.75 0 10-1.5-.06l-.3 7.5a.75.75 0 101.5.06l.3-7.5z" clip-rule="evenodd" /></svg>
+                    Удалить чат
+                </button>`;
+
+            // Логика меню
+            menuBtn.onclick = (e) => {
+                e.stopPropagation();
+                // Закрываем другие открытые меню
+                document.querySelectorAll('.dropdown-menu').forEach(el => {
+                    if (el !== dropdown) el.classList.add('hidden');
+                });
+                dropdown.classList.toggle('hidden');
+            };
+
+            // Логика удаления
+            dropdown.querySelector('button').onclick = async (e) => {
+                e.stopPropagation();
+                if (confirm('Удалить этот чат навсегда?')) {
+                    await deleteChat(chat.id);
+                    div.remove();
+                    // Если удалили активный чат — сбрасываем на новый
+                    if (activeChatId === chat.id) openNewChat();
+                }
+            };
+
+            // Закрытие при клике вне
+            document.addEventListener('click', (e) => {
+                if (!div.contains(e.target)) dropdown.classList.add('hidden');
+            });
+
+            div.appendChild(btn);
+            div.appendChild(menuBtn);
+            div.appendChild(dropdown);
+            
+            // Вставляем в начало списка (новые сверху)
+            if (chatHistoryList.firstChild && chatHistoryList.firstChild.className?.includes('history-item')) {
+                chatHistoryList.insertBefore(div, chatHistoryList.firstChild);
             } else {
-                sidebar.classList.remove('closed'); sidebar.classList.add('open'); 
-                if (window.innerWidth < 768) overlay.classList.remove('hidden');
+                chatHistoryList.appendChild(div);
             }
         }
 
-        // --- Новый чат и История ---
-        function startNewChat() {
-            currentSessionId = Date.now(); // Смена сессии (старые запросы игнорируются)
+        // === API ДЕЙСТВИЯ ===
+        async function deleteChat(chatId) {
+            try {
+                await fetch(`http://127.0.0.1:8000/api/chat/${chatId}`, { method: 'DELETE' });
+            } catch(e) { console.error("Не удалось удалить чат", e); }
+        }
+
+        function openNewChat() {
+            activeChatId = null;
             chatContainer.innerHTML = '';
             welcomeMessage.style.display = 'flex';
             chatContainer.appendChild(welcomeMessage);
-            isFirstMessageInSession = true;
-            submitBtn.disabled = false;
+            
+            // Снимаем подсветку со всех элементов истории
+            document.querySelectorAll('.history-item').forEach(el => el.classList.remove('bg-slate-800'));
+            
             if (window.innerWidth < 768) toggleSidebar();
-            userInput.focus();
         }
 
-        // Визуальное добавление в историю (заглушка)
-        // В будущем тут нужно делать запрос к API: /api/get_history
-        function addToHistoryUI(text) {
-            const btn = document.createElement('button');
-            btn.className = "w-full text-left px-3 py-2 text-sm text-slate-300 hover:bg-slate-800 rounded-md truncate transition-colors flex items-center gap-2 group animate-fade-in";
-            const shortTitle = text.length > 25 ? text.substring(0, 25) + '...' : text;
-            btn.innerHTML = `<span class="truncate">${shortTitle}</span>`;
+        async function loadChat(chatId) {
+            activeChatId = chatId;
+            chatContainer.innerHTML = '';
+            welcomeMessage.style.display = 'none';
             
-            // Обработчик клика по истории (Заглушка)
-            btn.onclick = () => {
-                alert("Чтобы загрузить старый чат, нужно реализовать эндпоинт /api/get_chat в backend/main.py. Сейчас история хранится в базе, но не отдается на фронт.");
-            };
+            // Подсветка активного элемента
+            document.querySelectorAll('.history-item').forEach(el => el.classList.remove('bg-slate-800'));
+            // Найти элемент в DOM сложно без ID, поэтому просто перезагружаем историю для обновления стилей (или можно оставить как есть)
             
-            chatHistoryList.insertBefore(btn, chatHistoryList.firstChild);
+            const loader = createLoadingBlock();
+            
+            try {
+                const res = await fetch(`http://127.0.0.1:8000/api/chat/${chatId}`);
+                if (!res.ok) throw new Error("Ошибка загрузки");
+                const data = await res.json();
+                loader.remove();
+
+                // Отрисовка истории
+                for (const msg of data.messages) {
+                    if (msg.role === 'user') {
+                        createMessageBlock('user').textContent = msg.content;
+                    } else {
+                        const aiDiv = createMessageBlock('ai');
+                        // Рендерим мгновенно без печатания для истории
+                        await renderJsonResponse(aiDiv, msg.content, null, true); 
+                    }
+                }
+            } catch(e) {
+                loader.remove();
+                showError("Не удалось загрузить историю чата.");
+            }
+            
+            if (window.innerWidth < 768) toggleSidebar();
         }
 
-        // --- Создание блоков сообщений ---
-        function createMessageBlock(sender) {
-            const isUser = sender === 'user';
-            const wrapperDiv = document.createElement('div');
-            wrapperDiv.className = `flex gap-4 max-w-3xl mx-auto ${isUser ? 'flex-row-reverse' : ''} animate-fade-in`;
-            
-            const avatarDiv = document.createElement('div');
-            avatarDiv.className = `w-8 h-8 rounded-full flex items-center justify-center flex-shrink-0 ${isUser ? 'bg-slate-600' : 'bg-gradient-to-tr from-blue-500 to-purple-600'}`;
-            avatarDiv.innerHTML = isUser ? '👤' : '<span class="text-xs font-bold text-white">AI</span>';
-            
-            const contentDiv = document.createElement('div');
-            // User: пузырь, AI: прозрачный текст
-            contentDiv.className = isUser 
-                ? `p-4 shadow-md max-w-[85%] bg-blue-600 text-white rounded-2xl rounded-tr-none`
-                : `py-2 px-0 text-slate-200 w-full`;
+        // === ОТПРАВКА ===
+        document.getElementById('chatForm').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const btn = document.getElementById('submitBtn');
+            const input = document.getElementById('userInput');
+            const text = input.value.trim();
+            if (!text || btn.disabled) return;
 
-            wrapperDiv.appendChild(avatarDiv);
-            wrapperDiv.appendChild(contentDiv);
-            chatContainer.appendChild(wrapperDiv);
+            welcomeMessage.style.display = 'none';
+            createMessageBlock('user').textContent = text;
+            input.value = '';
+            input.style.height = 'auto';
+            btn.disabled = true;
+
+            const loading = createLoadingBlock();
+
+            try {
+                const res = await fetch('http://127.0.0.1:8000/api/recommend', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ query: text, user_id: userId, chat_id: activeChatId })
+                });
+
+                if (!res.ok) throw new Error('Ошибка сервера. Код: ' + res.status);
+                
+                const data = await responseJsonOrError(res);
+                
+                loading.remove();
+
+                // Если вернулась ошибка API (например, JSON decode error)
+                if (data.response && data.response.error) {
+                    showError(data.response.error);
+                } else {
+                    // Успешный ответ
+                    const resultJson = data.response;
+                    const aiDiv = createMessageBlock('ai');
+                    
+                    // Если это новый чат, обновляем ID и сайдбар
+                    if (data.response.is_new) {
+                        activeChatId = data.response.chat_id;
+                        renderHistoryItem({ id: activeChatId, title: text.substring(0, 25) + (text.length>25?'...':'') });
+                    }
+                    
+                    await renderJsonResponse(aiDiv, resultJson);
+                }
+
+            } catch (err) {
+                loading.remove();
+                // Человекочитаемые ошибки
+                if (err.message.includes('Failed to fetch')) {
+                    showError("Нет соединения с сервером. Проверьте интернет или запустите backend.");
+                } else if (err.message.includes('500')) {
+                    showError("Внутренняя ошибка сервера. Попробуйте позже.");
+                } else {
+                    showError("Что-то пошло не так: " + err.message);
+                }
+            } finally {
+                btn.disabled = false;
+                input.focus();
+            }
+        });
+
+        // Помощник для безопасного парсинга JSON ошибки
+        async function responseJsonOrError(res) {
+            try { return await res.json(); } 
+            catch { throw new Error(res.statusText); }
+        }
+
+        // === ВСПОМОГАТЕЛЬНЫЕ ФУНКЦИИ (UI) ===
+        function showError(msg) {
+            const div = createMessageBlock('ai');
+            // Красивый блок ошибки вместо кода
+            div.innerHTML = `
+                <div class="bg-red-500/10 border border-red-500/20 text-red-200 p-4 rounded-lg flex items-start gap-3">
+                    <svg class="w-5 h-5 mt-0.5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/></svg>
+                    <div>
+                        <p class="font-semibold text-sm">Ошибка</p>
+                        <p class="text-sm opacity-90">${msg}</p>
+                    </div>
+                </div>`;
+        }
+
+        function createMessageBlock(role) {
+            const div = document.createElement('div');
+            div.className = `flex gap-4 max-w-3xl mx-auto animate-fade-in ${role === 'user' ? 'flex-row-reverse' : ''}`;
+            const avatar = document.createElement('div');
+            avatar.className = `w-8 h-8 rounded-full flex items-center justify-center shrink-0 ${role === 'user' ? 'bg-slate-600' : 'bg-gradient-to-tr from-blue-500 to-purple-600'}`;
+            avatar.innerHTML = role === 'user' ? '👤' : '<span class="text-xs font-bold text-white">AI</span>';
+            const content = document.createElement('div');
+            content.className = role === 'user' ? 'p-4 shadow-md max-w-[85%] bg-blue-600 text-white rounded-2xl rounded-tr-none' : 'py-2 px-0 text-slate-200 w-full';
+            div.appendChild(avatar); div.appendChild(content);
+            chatContainer.appendChild(div);
             chatContainer.scrollTop = chatContainer.scrollHeight;
-            return contentDiv;
+            return content;
         }
 
         function createLoadingBlock() {
-            const wrapperDiv = document.createElement('div');
-            wrapperDiv.className = `flex gap-4 max-w-3xl mx-auto animate-fade-in`;
-            const avatarDiv = document.createElement('div');
-            avatarDiv.className = `w-8 h-8 rounded-full flex items-center justify-center flex-shrink-0 bg-gradient-to-tr from-blue-500 to-purple-600`;
-            avatarDiv.innerHTML = `<span class="text-xs font-bold text-white">AI</span>`;
-            const dots = document.createElement('div');
-            dots.className = `flex items-center h-8 ml-0`;
-            dots.innerHTML = `<div class="flex items-center gap-1"><div class="w-2 h-2 bg-slate-400 rounded-full typing-dot"></div><div class="w-2 h-2 bg-slate-400 rounded-full typing-dot"></div><div class="w-2 h-2 bg-slate-400 rounded-full typing-dot"></div></div>`;
-            wrapperDiv.appendChild(avatarDiv);
-            wrapperDiv.appendChild(dots);
-            chatContainer.appendChild(wrapperDiv);
+            const div = document.createElement('div');
+            div.className = "flex gap-4 max-w-3xl mx-auto animate-fade-in";
+            div.innerHTML = `<div class="w-8 h-8 rounded-full bg-gradient-to-tr from-blue-500 to-purple-600 flex items-center justify-center shrink-0"><span class="text-xs font-bold text-white">AI</span></div><div class="flex items-center h-8 ml-0"><div class="flex items-center gap-1"><div class="w-2 h-2 bg-slate-400 rounded-full typing-dot"></div><div class="w-2 h-2 bg-slate-400 rounded-full typing-dot"></div><div class="w-2 h-2 bg-slate-400 rounded-full typing-dot"></div></div></div>`;
+            chatContainer.appendChild(div);
             chatContainer.scrollTop = chatContainer.scrollHeight;
-            return wrapperDiv;
+            return div;
         }
 
-        // --- ГЛАВНАЯ ФУНКЦИЯ ОТРИСОВКИ JSON ---
-        async function renderJsonResponse(container, data, sessionId) {
-            // 1. Вступление (Печатаем быстро)
+        // Рендер JSON
+        async function renderJsonResponse(container, data, sessionId, isInstant = false) {
+            // Вступление
             if (data.init_message) {
                 const p = document.createElement('div');
                 p.className = 'prose mb-4 text-slate-200 leading-7';
                 container.appendChild(p);
-                await typeWriter(p, data.init_message, sessionId);
+                if(isInstant) p.innerHTML = marked.parse(data.init_message);
+                else await typeWriter(p, data.init_message);
             }
-
-            // 2. Карточки фильмов
-            if (data.movies && data.movies.length > 0) {
-                for (const movie of data.movies) {
-                    if (sessionId !== currentSessionId) return;
-
+            // Фильмы
+            if (data.movies) {
+                for (const m of data.movies) {
                     const card = document.createElement('div');
-                    card.className = 'movie-card'; // Скрыт (opacity: 0)
-                    
-                    const googleLink = `https://www.google.com/search?q=${encodeURIComponent(movie.title + " смотреть онлайн")}`;
-                    const ratingHtml = movie.rating ? `<span class="movie-rating">${movie.rating}</span>` : '';
-                    const seasonHtml = movie.sizon ? `<span class="text-xs bg-slate-700 px-2 py-0.5 rounded text-slate-300">${movie.sizon}</span>` : '';
-
+                    card.className = 'movie-card show'; 
+                    const link = `https://www.google.com/search?q=${encodeURIComponent(m.title + " смотреть")}`;
                     card.innerHTML = `
-                        <div class="flex justify-between items-start">
-                            <a href="${googleLink}" target="_blank" class="movie-title hover:underline">${movie.title}</a>
-                            ${ratingHtml}
-                        </div>
-                        <div class="movie-info mt-1">
-                            <span>${movie.year || ''}</span>
-                            <span class="text-slate-500">•</span>
-                            <span>${movie.genre || ''}</span>
-                            ${seasonHtml}
-                        </div>
-                        <div class="movie-desc">${movie.description || ''}</div>
+                        <div class="flex justify-between items-start"><a href="${link}" target="_blank" class="movie-title hover:underline">${m.title}</a>${m.rating ? `<span class="movie-rating">${m.rating}</span>` : ''}</div>
+                        <div class="movie-info mt-1"><span>${m.year||''}</span><span class="mx-1 text-slate-500">•</span><span>${m.genre||''}</span>${m.sizon ? `<span class="ml-2 text-xs bg-slate-700 px-2 rounded">${m.sizon}</span>` : ''}</div>
+                        <div class="movie-desc">${m.description||''}</div>
                     `;
-
                     container.appendChild(card);
-                    
-                    // Анимация появления
-                    // Небольшая задержка, чтобы браузер успел отрендерить элемент перед добавлением класса
-                    await new Promise(r => requestAnimationFrame(() => {
-                        card.classList.add('show');
-                        r();
-                    }));
-                    
-                    chatContainer.scrollTop = chatContainer.scrollHeight;
-                    await new Promise(r => setTimeout(r, 200)); // Пауза между карточками
+                    if(!isInstant) {
+                        chatContainer.scrollTop = chatContainer.scrollHeight;
+                        await new Promise(r => setTimeout(r, 150));
+                    }
                 }
             }
-
-            // 3. Заключение
+            // Заключение
             if (data.final_message) {
-                if (sessionId !== currentSessionId) return;
                 const p = document.createElement('div');
                 p.className = 'prose mt-4 text-slate-200 leading-7';
                 container.appendChild(p);
-                await typeWriter(p, data.final_message, sessionId);
+                if(isInstant) p.innerHTML = marked.parse(data.final_message);
+                else await typeWriter(p, data.final_message);
             }
         }
 
-        // Функция печати текста
-        function typeWriter(element, text, sessionId) {
-            return new Promise((resolve) => {
-                let i = 0;
-                const speed = 10; // Скорость печати (чем меньше, тем быстрее)
-                const step = 4;   // Символов за раз
-
+        function typeWriter(element, text) {
+            return new Promise(resolve => {
+                let i = 0; const speed = 5; const step = 4;
                 function type() {
-                    if (sessionId !== currentSessionId) { return; } // Прерывание при смене чата
-
                     if (i < text.length) {
-                        // Отрезаем кусок текста
-                        const chunk = text.substring(0, i + step);
-                        // Рендерим Markdown
-                        element.innerHTML = marked.parse(chunk);
-                        // Открываем ссылки в новом окне
+                        element.innerHTML = marked.parse(text.substring(0, i + step));
                         element.querySelectorAll('a').forEach(a => a.setAttribute('target', '_blank'));
-                        
                         i += step;
-                        
-                        // Умный скролл (если мы внизу)
-                        const isNearBottom = chatContainer.scrollHeight - chatContainer.scrollTop - chatContainer.clientHeight < 150;
-                        if (isNearBottom) chatContainer.scrollTop = chatContainer.scrollHeight;
-                        
+                        chatContainer.scrollTop = chatContainer.scrollHeight;
                         setTimeout(type, speed);
                     } else {
                         element.innerHTML = marked.parse(text);
@@ -314,75 +430,16 @@
             });
         }
 
-        // --- ОБРАБОТКА ОТПРАВКИ ---
-        chatForm.addEventListener('submit', async (e) => {
-            e.preventDefault();
-            if (submitBtn.disabled) return;
-
-            const text = userInput.value.trim();
-            if (!text) return;
-
-            // Запоминаем ID сессии, чтобы потом проверить, не сменили ли чат
-            const requestSessionId = currentSessionId;
-
-            // Логика "первого сообщения"
-            if (isFirstMessageInSession) {
-                addToHistoryUI(text);
-                isFirstMessageInSession = false;
-            }
-            if (welcomeMessage) welcomeMessage.style.display = 'none';
-
-            // Рисуем сообщение юзера
-            createMessageBlock('user').textContent = text;
-            userInput.value = '';
-            userInput.style.height = 'auto'; 
-            submitBtn.disabled = true;
-
-            // Рисуем точки
-            const loadingBlock = createLoadingBlock();
-
-            try {
-                const response = await fetch('http://127.0.0.1:8000/api/recommend', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ 
-                        query: text,
-                        user_id: userId 
-                    })
-                });
-
-                if (!response.ok) {
-                    const err = await response.json();
-                    throw new Error(err.detail || 'Ошибка сервера');
-                }
-                
-                const data = await response.json();
-                const resultJson = data.response; // Это наш объект {init_message, movies...}
-
-                // Если пользователь НЕ нажал "Новый чат" пока мы ждали
-                if (requestSessionId === currentSessionId) {
-                    loadingBlock.remove(); // Убираем точки
-                    const aiMsgDiv = createMessageBlock('ai'); // Создаем контейнер
-                    // Запускаем красивый рендер JSON
-                    await renderJsonResponse(aiMsgDiv, resultJson, requestSessionId);
-                } else {
-                    loadingBlock.remove();
-                }
-
-            } catch (error) {
-                if (requestSessionId === currentSessionId) {
-                    loadingBlock.remove(); 
-                    const errorDiv = createMessageBlock('ai');
-                    errorDiv.textContent = error.message || "Ошибка сети.";
-                    errorDiv.classList.add('text-red-400');
-                }
-            } finally {
-                if (requestSessionId === currentSessionId) {
-                    submitBtn.disabled = false;
-                    userInput.focus();
-                }
-            }
-        });
+        // Сайдбар UI
+        function initSidebar() {
+            if (window.innerWidth < 768) { sidebar.classList.remove('open'); sidebar.classList.add('closed'); } 
+            else { sidebar.classList.add('open'); sidebar.classList.remove('closed'); }
+        }
+        function toggleSidebar() {
+            const isOpen = sidebar.classList.contains('open');
+            if (isOpen) { sidebar.classList.remove('open'); sidebar.classList.add('closed'); overlay.classList.add('hidden'); }
+            else { sidebar.classList.remove('closed'); sidebar.classList.add('open'); if (window.innerWidth < 768) overlay.classList.remove('hidden'); }
+        }
     </script>
 </body>
 </html>
