@@ -221,7 +221,7 @@ async def process_user_message(user_id: str, message: str):
 
     # 4. Решаем, обновлять ли "Профиль вкусов" (Short Term Memory)
     # Обновляем каждый 3-й запрос, чтобы не спамить
-    should_update = (total_messages_count > 0) and (total_messages_count % 2 == 0)
+    should_update = (total_messages_count > 0) and (total_messages_count % 6 == 0)
 
     if should_update:
         print(f"--- [INFO] Запуск анализатора памяти... ---")
