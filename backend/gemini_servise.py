@@ -169,37 +169,30 @@ async def update_user_memory(current_short_memory: str, last_user_msg: str, last
     
 async def process_user_message(user_id: str, chat_id: str, message: str):
     
-    # 1. Берем память (вкусы) из профиля пользователя
     current_memory = ""
     if chat_id:
-        current_memory = await db.get_user_memory(chat_id)
+        current_memory = await db.get_user_memory(user_id, chat_id)
     print(f"Память user[{user_id}]: {current_memory}")
 
-    # 2. Если chat_id не передан (новый чат), создаем его
     is_new_chat = False
     if not chat_id:
-        # Генерируем название на основе первого сообщения (обрезаем до 30 символов)
         title = message
         chat_id = await db.create_chat(user_id, title)
         is_new_chat = True
 
-    # 3. Запрос к AI
     ai_response = await get_movie_recommendation(message, current_memory)
     
     if "error" in ai_response:
-        # Возвращаем ошибку, но не сохраняем её в историю
         return {**ai_response, "chat_id": chat_id} 
     
-    # 4. Сохраняем переписку в КОНКРЕТНЫЙ ЧАТ
-    await db.add_message_to_chat(chat_id, "user", message)
-    total_msgs = await db.add_message_to_chat(chat_id, "model", ai_response)
+    await db.add_message_to_chat(user_id, chat_id, "user", message)
+    
+    ai_response_str = json.dumps(ai_response, ensure_ascii=False)
+    total_msgs = await db.add_message_to_chat(user_id, chat_id, "model", ai_response_str)
 
-    # 5. Обновляем память (только каждый 2-й запрос)
     if total_msgs > 0 and total_msgs % 2 == 0:
-        print("--- Анализ вкусов ---")
         new_mem = await update_user_memory(current_memory, message, ai_response)
         if new_mem != current_memory:
-            await db.update_user_memory(chat_id, new_mem)
+            await db.update_user_memory(user_id, chat_id, new_mem)
 
-    # Возвращаем результат + ID чата (чтобы фронтенд знал, какой чат открыт)
     return {**ai_response, "chat_id": chat_id, "is_new": is_new_chat}

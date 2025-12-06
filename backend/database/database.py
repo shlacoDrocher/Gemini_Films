@@ -1,79 +1,94 @@
-from models import ChatSession, User
+from database.models import ChatSession, User, Messages
 import uuid
 from passlib.context import CryptContext
 from tortoise.exceptions import IntegrityError
+import re
 
+email_pattern = r"^[a-zA-Z0-9_.+-]+@[a-zA-Z0-9-]+\.[a-zA-Z0-9-.]+$"
+
+# Настройка хеширования
 pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
 
 # --- Работа с пользователем ---
 
 async def verify_password(plain_password: str, hashed_password: str) -> bool:
-    """Функция для проверки пароля при логине"""
     return pwd_context.verify(plain_password, hashed_password)
 
-async def registration_user(user_id: str, email: str, password: str):
+async def registration_user(email: str, password: str) -> str:
+    if not re.match(email_pattern, email):
+         raise ValueError("Некорректный формат Email")
+    
+    if len(password) < 8:
+        raise ValueError("Пароль слишком короткий")
+    if len(password) > 72:
+        raise ValueError("Пароль слишком длиный")
+        
     hashed_password = pwd_context.hash(password)
     
     try:
-        await User.create(
-            id=user_id,
+        user = await User.create(
             email=email,
             password=hashed_password
         )
-        return True
+        return str(user.id)
     except IntegrityError:
-        raise ValueError("Пользователь с таким ID или Email уже существует")
+        raise ValueError("Пользователь с таким Email уже существует")
 
 # --- Работа с чатами ---
 
-async def create_chat(user_id: str, title: str = "Новый чат") -> str:
-    user = await User.get_or_none(id=user_id)
-    if not user:
+async def create_chat(user_id: str, title: str = "Новый чат") -> str | None:
+    try:
+        uuid_user_id = uuid.UUID(user_id)
+    except ValueError:
         return None
-    
-    chat_id = str(uuid.uuid4())
 
-    await ChatSession.create(id=chat_id, user=user, title=title) 
-    return chat_id
+    # Проверка существования (exists быстрее чем get)
+    if not await User.filter(id=uuid_user_id).exists():
+        return None
+
+    chat = await ChatSession.create(user_id=uuid_user_id, title=title)
+    return str(chat.id)
 
 async def get_user_chats(user_id: str):
-    return await ChatSession.filter(user_id=user_id).all().values("id", "title")
+    return await ChatSession.filter(user_id=user_id).order_by("-created_at").values("id", "title")
 
 async def get_user_memory(user_id: str, chat_id: str) -> str:
-    chat = await ChatSession.get_or_none(id=chat_id, user_id=user_id)
-    if chat:
-        return chat.short_memory
-    return ""
+    chat = await ChatSession.get_or_none(id=chat_id, user_id=user_id).values("short_memory")
+    return chat["short_memory"] if chat else ""
 
 async def update_user_memory(user_id: str, chat_id: str, new_memory: str):
-    chat = await ChatSession.get_or_none(id=chat_id, user_id=user_id)
-    if chat:
-        chat.short_memory = new_memory
-        await chat.save()
+    await ChatSession.filter(id=chat_id, user_id=user_id).update(short_memory=new_memory)
 
 async def get_chat_history(user_id: str, chat_id: str):
-    chat = await ChatSession.get_or_none(id=chat_id, user_id=user_id)
-    if chat:
-        return chat.messages
-    return []
+    if not await ChatSession.filter(id=chat_id, user_id=user_id).exists():
+        return None
 
-async def add_message_to_chat(user_id: str, chat_id: str, role: str, content: dict | str):
+    messages = await Messages.filter(chat_id=chat_id).order_by("created_at").values("role", "content")
+    
+    return messages
+
+async def add_message_to_chat(user_id: str, chat_id: str, role: str, content: str) -> int:
+    if len(content) > 20000: 
+        raise ValueError("Сообщение слишком длинное")
+        
+    # 3. Валидация роли
+    if role not in ["user", "model", "system"]:
+        raise ValueError("Некорректная роль")
+
     chat = await ChatSession.get_or_none(id=chat_id, user_id=user_id)
     if not chat:
-        return 0
+        raise ValueError("Чат не найден")
     
-    current_msgs = list(chat.messages)
-    current_msgs.append({"role": role, "content": content})
-    
-    chat.messages = current_msgs
-    await chat.save()
-    return len(current_msgs)
+    await Messages.create(
+        chat=chat, 
+        role=role,
+        content=content 
+    )
+
+    return await Messages.filter(chat_id=chat_id).count()
 
 async def update_chat_title(user_id: str, chat_id: str, new_title: str):
-    chat = await ChatSession.get_or_none(id=chat_id, user_id=user_id)
-    if chat:
-        chat.title = new_title
-        await chat.save()
+    await ChatSession.filter(id=chat_id, user_id=user_id).update(title=new_title)
 
 async def delete_chat(user_id: str, chat_id: str):
-    await ChatSession.filter(id=chat_id, user_id=user_id).delete()
+    return await ChatSession.filter(id=chat_id, user_id=user_id).delete()
