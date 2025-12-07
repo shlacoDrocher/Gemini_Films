@@ -14,25 +14,36 @@ pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
 async def verify_password(plain_password: str, hashed_password: str) -> bool:
     return pwd_context.verify(plain_password, hashed_password)
 
-async def registration_user(email: str, password: str) -> str:
+async def registration_user(email: str, user_name: str, password: str) -> str:
+    # 1. Проверка формата Email
     if not re.match(email_pattern, email):
          raise ValueError("Некорректный формат Email")
     
+    if len(user_name) < 3:
+        raise ValueError("Имя слишком короткое")
+    if len(user_name) > 30:
+        raise ValueError("Имя слишком длинное")
+    
+    # (Опционально) Проверка на запрещенные символы
+    # if not re.match(r"^[a-zA-Z0-9_]+$", user_name):
+    #    raise ValueError("Имя может содержать только буквы, цифры и _")
+
     if len(password) < 8:
         raise ValueError("Пароль слишком короткий")
     if len(password) > 72:
-        raise ValueError("Пароль слишком длиный")
+        raise ValueError("Пароль слишком длинный")
+    
+    if await User.exists(email=email):
+        raise ValueError("Пользователь с таким Email уже существует")
         
     hashed_password = pwd_context.hash(password)
     
-    try:
-        user = await User.create(
-            email=email,
-            password=hashed_password
-        )
-        return str(user.id)
-    except IntegrityError:
-        raise ValueError("Пользователь с таким Email уже существует")
+    user = await User.create(
+        email=email,
+        user_name=user_name,
+        password=hashed_password
+    )
+    return str(user.id)
 
 # --- Работа с чатами ---
 

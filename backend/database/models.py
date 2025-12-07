@@ -6,6 +6,7 @@ class User(Model):
     id = fields.UUIDField(pk=True, default=uuid.uuid4) 
     created_at = fields.DatetimeField(auto_now_add=True)
     email = fields.CharField(max_length=255, unique=True)
+    user_name = fields.CharField(max_length=255)
     password = fields.CharField(max_length=255)
 
     class Meta:
