@@ -17,6 +17,7 @@ class ChatSession(Model):
     title = fields.CharField(max_length=255, default="Новый чат")
     created_at = fields.DatetimeField(auto_now_add=True)
     short_memory = fields.TextField(default="")
+    incognito = fields.BooleanField(default=False)
 
     class Meta:
         table = "chat_sessions"

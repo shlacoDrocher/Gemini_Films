@@ -8,6 +8,7 @@ import json
 import asyncio
 import datetime
 import database.database as db
+import uuid
 
 load_dotenv()
 
@@ -119,7 +120,8 @@ async def get_movie_recommendation(user_query: str, user_profile: str = "") -> d
         )
         
         result_text = response.text
-        cleaned_text = result_text.replace("```json", "").replace("```", "").strip()
+        match = re.search(r"```(?:json)?\s*(.*?)```", result_text, re.DOTALL | re.IGNORECASE)
+        cleaned_text = match.group(1).strip() if match else result_text.strip()
         
         try:
             result_dict = json.loads(cleaned_text)
@@ -167,16 +169,20 @@ async def update_user_memory(current_short_memory: str, last_user_msg: str, last
         print(f"Ошибка обновления памяти: {e}")
         return current_short_memory
     
-async def process_user_message(user_id: str, chat_id: str, message: str):
+async def process_user_message(user_id: str, chat_id: str, message: str, incognito: bool = False):
     
+    # Получаем память (в инкогнито вернется пустая строка)
     current_memory = ""
     if chat_id:
-        current_memory = await db.get_user_memory(user_id, chat_id)
+        current_memory = await db.get_user_memory(user_id, chat_id, incognito)  
     print(f"Память user[{user_id}]: {current_memory}")
 
     is_new_chat = False
     if not chat_id:
         title = message
+        if incognito:
+            # Генерируем уникальный временный ID
+            chat_id = f"incognito_{uuid.uuid4()}"
         chat_id = await db.create_chat(user_id, title)
         is_new_chat = True
 
@@ -185,14 +191,17 @@ async def process_user_message(user_id: str, chat_id: str, message: str):
     if "error" in ai_response:
         return {**ai_response, "chat_id": chat_id} 
     
-    await db.add_message_to_chat(user_id, chat_id, "user", message)
+    # Сохраняем сообщение пользователя (пропустится в инкогнито)
+    await db.add_message_to_chat(user_id, chat_id, "user", message, incognito)  
     
     ai_response_str = json.dumps(ai_response, ensure_ascii=False)
-    total_msgs = await db.add_message_to_chat(user_id, chat_id, "model", ai_response_str)
+    # Сохраняем ответ AI (пропустится в инкогнито)
+    total_msgs = await db.add_message_to_chat(user_id, chat_id, "model", ai_response_str, incognito)  
 
-    if total_msgs > 0 and total_msgs % 2 == 0:
+    # Обновляем память только если НЕ инкогнито
+    if not incognito and total_msgs > 0 and total_msgs % 2 == 0:
         new_mem = await update_user_memory(current_memory, message, ai_response)
         if new_mem != current_memory:
-            await db.update_user_memory(user_id, chat_id, new_mem)
+            await db.update_user_memory(user_id, chat_id, new_mem, incognito)
 
     return {**ai_response, "chat_id": chat_id, "is_new": is_new_chat}

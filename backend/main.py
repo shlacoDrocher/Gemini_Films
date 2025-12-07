@@ -32,6 +32,7 @@ class UserRequest(BaseModel):
     user_id: str
     chat_id: Optional[str] = None
     query: str
+    incognito: bool = False  
 
 @app.get("/")
 async def serve_frontend():
@@ -46,9 +47,13 @@ async def recommend(req: UserRequest):
     if not req.query.strip() or not req.user_id:
         raise HTTPException(400, "Некорректные данные")
     
-    result = await process_user_message(req.user_id, req.chat_id, req.query)
+    result = await process_user_message(
+        req.user_id, 
+        req.chat_id, 
+        req.query,
+        req.incognito  
+    )
     
-    # process_user_message возвращает dict, FastAPI сам преобразует его в JSON
     return {"response": result}
 
 # 2. Получить список чатов
@@ -58,16 +63,18 @@ async def get_chats(user_id: str):
     return {"chats": chats}
 
 # 3. Загрузить историю конкретного чата
-# ВАЖНО: Добавили user_id как Query параметр: /api/chat/UUID_CHAT?user_id=UUID_USER
 @app.get("/api/chat/{chat_id}")
-async def get_chat_history(chat_id: str, user_id: str = Query(...)):
-    messages = await db.get_chat_history(user_id, chat_id)
+async def get_chat_history(
+    chat_id: str, 
+    user_id: str = Query(...),
+    incognito: bool = Query(False)  
+):
+    messages = await db.get_chat_history(user_id, chat_id, incognito)
     if messages is None:
         raise HTTPException(404, "Чат не найден или доступ запрещен")
     return {"messages": messages}
 
 # 4. Удалить чат
-# ВАЖНО: Тоже требуем user_id для безопасности
 @app.delete("/api/chat/{chat_id}")
 async def delete_chat(chat_id: str, user_id: str = Query(...)):
     deleted_count = await db.delete_chat(user_id, chat_id)

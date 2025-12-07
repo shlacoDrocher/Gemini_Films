@@ -36,7 +36,7 @@ async def registration_user(email: str, password: str) -> str:
 
 # --- Работа с чатами ---
 
-async def create_chat(user_id: str, title: str = "Новый чат") -> str | None:
+async def create_chat(user_id: str, title: str = "Новый чат") -> str | None:  
     try:
         uuid_user_id = uuid.UUID(user_id)
     except ValueError:
@@ -52,14 +52,21 @@ async def create_chat(user_id: str, title: str = "Новый чат") -> str | N
 async def get_user_chats(user_id: str):
     return await ChatSession.filter(user_id=user_id).order_by("-created_at").values("id", "title")
 
-async def get_user_memory(user_id: str, chat_id: str) -> str:
+async def get_user_memory(user_id: str, chat_id: str, incognito: bool = False) -> str:
+    if incognito:
+        return ""
     chat = await ChatSession.get_or_none(id=chat_id, user_id=user_id).values("short_memory")
     return chat["short_memory"] if chat else ""
 
-async def update_user_memory(user_id: str, chat_id: str, new_memory: str):
+async def update_user_memory(user_id: str, chat_id: str, new_memory: str, incognito: bool = False):
+    if incognito:
+        return
     await ChatSession.filter(id=chat_id, user_id=user_id).update(short_memory=new_memory)
 
-async def get_chat_history(user_id: str, chat_id: str):
+async def get_chat_history(user_id: str, chat_id: str, incognito: bool = False):
+    if incognito:
+        return []
+    
     if not await ChatSession.filter(id=chat_id, user_id=user_id).exists():
         return None
 
@@ -67,13 +74,16 @@ async def get_chat_history(user_id: str, chat_id: str):
     
     return messages
 
-async def add_message_to_chat(user_id: str, chat_id: str, role: str, content: str) -> int:
+async def add_message_to_chat(user_id: str, chat_id: str, role: str, content: str, incognito: bool = False) -> int:
     if len(content) > 20000: 
         raise ValueError("Сообщение слишком длинное")
         
     # 3. Валидация роли
     if role not in ["user", "model", "system"]:
         raise ValueError("Некорректная роль")
+    
+    if incognito:
+        return 0
 
     chat = await ChatSession.get_or_none(id=chat_id, user_id=user_id)
     if not chat:
@@ -87,7 +97,9 @@ async def add_message_to_chat(user_id: str, chat_id: str, role: str, content: st
 
     return await Messages.filter(chat_id=chat_id).count()
 
-async def update_chat_title(user_id: str, chat_id: str, new_title: str):
+async def update_chat_title(user_id: str, chat_id: str, new_title: str, incognito: bool = False):
+    if incognito:
+        return
     await ChatSession.filter(id=chat_id, user_id=user_id).update(title=new_title)
 
 async def delete_chat(user_id: str, chat_id: str):
