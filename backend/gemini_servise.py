@@ -183,7 +183,8 @@ async def process_user_message(user_id: str, chat_id: str, message: str, incogni
         if incognito:
             # Генерируем уникальный временный ID
             chat_id = f"incognito_{uuid.uuid4()}"
-        chat_id = await db.create_chat(user_id, title)
+        else:
+            chat_id = await db.create_chat(user_id, title)
         is_new_chat = True
 
     ai_response = await get_movie_recommendation(message, current_memory)
