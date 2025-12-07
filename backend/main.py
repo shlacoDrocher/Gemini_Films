@@ -1,84 +1,164 @@
-from fastapi import FastAPI, HTTPException, Query
+from fastapi import FastAPI, HTTPException, Request, Query
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, JSONResponse
 from pydantic import BaseModel
-from database.models import User, Messages, ChatSession
 import uvicorn
 from contextlib import asynccontextmanager
 import os
 from typing import Optional
+import logging
 
+# === Импорты ===
 from database.init_db import init, close
+from database.models import User
+from database.database import registration_user, verify_password 
 import database.database as db
 from gemini_servise import process_user_message
 
+logging.basicConfig(
+    level=logging.INFO,
+    format="%(asctime)s - %(name)s - %(levelname)s - %(message)s"
+)
+logger = logging.getLogger(__name__)
+
+# === Жизненный цикл (Запуск/Остановка БД) ===
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     await init()
+    logger.info("База данных подключена")
     yield
     await close()
+    logger.info("База данных отключена")
 
 app = FastAPI(version="2.0.0", lifespan=lifespan)
 
+# === CORS ===
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    allow_origins=["*"], 
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
 )
 
-class UserRequest(BaseModel):
-    user_id: str
+# === Схемы данных ===
+class RegisterModel(BaseModel):
+    email: str
+    user_name: str
+    password: str
+
+class LoginModel(BaseModel):
+    email: str
+    password: str
+
+class UserQuery(BaseModel):
+    user_id: Optional[str] = None
     chat_id: Optional[str] = None
     query: str
-    incognito: bool = False  
+    incognito: bool = False
 
+# === Глобальный обработчик ошибок ===
+@app.exception_handler(Exception)
+async def global_exception_handler(request: Request, exc: Exception):
+    # Логируем полную ошибку с Traceback (для админа)
+    logger.error(f"Критическая ошибка: {exc}", exc_info=True)
+    
+    # Пользователю отдаем красивый JSON
+    return JSONResponse(
+        status_code=500,
+        content={"detail": "Внутренняя ошибка сервера. Мы уже разбираемся."},
+    )
+
+# === Статика ===
 @app.get("/")
 async def serve_frontend():
     file_path = os.path.join(os.path.dirname(__file__), "..", "frontend", "index.html")
+    if not os.path.exists(file_path):
+        file_path = os.path.join(os.path.dirname(__file__), "index.html")
+
     if os.path.exists(file_path):
         return FileResponse(file_path)
-    return {"error": "Frontend not found"}
+    return {"error": "Ошибка сайта. Сайт не найден."}
 
-# 1. Отправка сообщения
-@app.post("/api/recommend")
-async def recommend(req: UserRequest):
-    if not req.query.strip() or not req.user_id:
-        raise HTTPException(400, "Некорректные данные")
+# === API: Аутентификация ===
+
+@app.post("/api/register")
+async def register(data: RegisterModel):
+    if not data.user_name:
+        raise HTTPException(400, "Имя пользователя обязательно")
     
+    # Проверка пароля
+    if len(data.password) > 72:
+        raise HTTPException(400, "Пароль слишком длинный")
+    if len(data.password) < 8:
+        raise HTTPException(400, "Пароль слишком короткий")
+
+    try:
+        user_id = await registration_user(data.email, data.user_name, data.password)
+        logger.info(f"Новый пользователь зарегистрирован: {data.email}")
+        return {"user_id": user_id, "user_name": data.user_name}
+    except ValueError as e:
+        logger.warning(f"Ошибка регистрации: {e}")
+        raise HTTPException(400, detail=str(e))
+
+@app.post("/api/login")
+async def login(data: LoginModel):
+    if len(data.password) > 72: # Оптимизация
+        raise HTTPException(400, detail="Неверный email или пароль")
+
+    user = await User.get_or_none(email=data.email)
+    
+    if not user:
+        raise HTTPException(400, detail="Неверный email или пароль")
+    
+    if not await verify_password(data.password, user.password):
+        logger.warning(f"Неудачная попытка входа: {data.email}")
+        raise HTTPException(400, detail="Неверный email или пароль")
+    
+    logger.info(f"Пользователь вошел: {user.email}")
+    return {"user_id": str(user.id), "user_name": user.user_name}
+
+# === API: Чат ===
+
+@app.post("/api/recommend")
+async def recommend(req: UserQuery):
+    if not req.query.strip():
+        raise HTTPException(400, "Запрос пуст")
+    
+    if not req.user_id and not req.incognito:
+         raise HTTPException(400, "Ошибка авторизации")
+
     result = await process_user_message(
         req.user_id, 
         req.chat_id, 
-        req.query,
-        req.incognito  
+        req.query, 
+        req.incognito
     )
-    
+    if "error" in result:
+        return {"response": result}
+        
     return {"response": result}
 
-# 2. Получить список чатов
 @app.get("/api/chats/{user_id}")
 async def get_chats(user_id: str):
     chats = await db.get_user_chats(user_id)
     return {"chats": chats}
 
-# 3. Загрузить историю конкретного чата
 @app.get("/api/chat/{chat_id}")
 async def get_chat_history(
     chat_id: str, 
-    user_id: str = Query(...),
-    incognito: bool = Query(False)  
+    user_id: str = Query(...), 
+    incognito: bool = Query(False)
 ):
     messages = await db.get_chat_history(user_id, chat_id, incognito)
     if messages is None:
-        raise HTTPException(404, "Чат не найден или доступ запрещен")
+        raise HTTPException(404, "Чат не найден")
     return {"messages": messages}
 
-# 4. Удалить чат
 @app.delete("/api/chat/{chat_id}")
 async def delete_chat(chat_id: str, user_id: str = Query(...)):
-    deleted_count = await db.delete_chat(user_id, chat_id)
-    if deleted_count == 0:
+    count = await db.delete_chat(user_id, chat_id)
+    if count == 0:
         raise HTTPException(404, "Чат не найден")
     return {"status": "ok"}
 

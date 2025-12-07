@@ -9,6 +9,9 @@ import asyncio
 import datetime
 import database.database as db
 import uuid
+import logging
+
+logger = logging.getLogger(__name__)
 
 load_dotenv()
 
@@ -107,7 +110,7 @@ async def get_movie_recommendation(user_query: str, user_profile: str = "") -> d
 
         response = await asyncio.wait_for(
             client.aio.models.generate_content(
-                model='gemini-2.5-pro',
+                model='gemini-2.5-flash',
                 contents=enhanced_query,
                 config=types.GenerateContentConfig(
                     system_instruction=final_instruction,
@@ -126,17 +129,23 @@ async def get_movie_recommendation(user_query: str, user_profile: str = "") -> d
         try:
             result_dict = json.loads(cleaned_text)
         except json.JSONDecodeError:
-             return {"error": "Ошибка: Нейросеть вернула неверный формат данных."}
+             logger.error(f"Ошибка JSON от нейросети: {result_text}")
+             return {"error": "Ошибка обработки данных от AI. Попробуйте еще раз."}
         
         movie_data = MovieList.model_validate(result_dict)
         return movie_data.model_dump()
 
-    except ValidationError:
-        return {"error": "Ошибка структуры данных от нейросети."}
+    except ValidationError as e:
+        logger.error(f"Ошибка валидации Pydantic: {e}")
+        return {"error": "Ошибка структуры данных."}
+        
     except asyncio.TimeoutError:
-        return {"error": "Сервер поиска перегружен или медленный интернет. Попробуйте снова."}
+        logger.warning("Таймаут запроса к Gemini")
+        return {"error": "Сервер долго не отвечает. Попробуйте снова."}
+        
     except Exception as e:
-        return {"error": f"Внутренняя ошибка сервиса: {str(e)}"}
+        logger.error(f"Ошибка в get_movie_recommendation: {e}", exc_info=True)
+        return {"error": "Сервис временно недоступен. Попробуйте позже."}
     
 async def update_user_memory(current_short_memory: str, last_user_msg: str, last_ai_json: dict) -> str:
     ai_str = json.dumps(last_ai_json, ensure_ascii=False)
@@ -159,23 +168,22 @@ async def update_user_memory(current_short_memory: str, last_user_msg: str, last
     """
     try:
         response = await client.aio.models.generate_content(
-            model='gemini-2.0-flash',
+            model='gemini-2.5-flash',
             contents=analyzer_prompt
         )
         new_memory = response.text.strip()
-        print(f"Обновление памяти Новый профиль: {new_memory}")
+        logger.info(f"Обновление памяти Новый профиль: {new_memory}")
         return new_memory
     except Exception as e:
-        print(f"Ошибка обновления памяти: {e}")
+        logger.error(f"Ошибка обновления памяти: {e}")
         return current_short_memory
     
 async def process_user_message(user_id: str, chat_id: str, message: str, incognito: bool = False):
     
-    # Получаем память (в инкогнито вернется пустая строка)
     current_memory = ""
     if chat_id:
         current_memory = await db.get_user_memory(user_id, chat_id, incognito)  
-    print(f"Память user[{user_id}]: {current_memory}")
+    logger.info(f"Память user[{user_id}]: {current_memory}")
 
     is_new_chat = False
     if not chat_id:

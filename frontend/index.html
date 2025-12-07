@@ -3,10 +3,12 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Gemini Films Chat</title>
+    <title>Gemini Films</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600;700&display=swap" rel="stylesheet">
     <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+    <!-- Иконки Phosphor (нужны для шляпы и очков) -->
+    <script src="https://unpkg.com/@phosphor-icons/web"></script>
     
     <style>
         body { font-family: 'Inter', sans-serif; background-color: #0f172a; color: #e2e8f0; }
@@ -29,43 +31,102 @@
         .typing-dot:nth-child(2) { animation-delay: -0.16s; }
         @keyframes typing { 0%, 80%, 100% { transform: scale(0); } 40% { transform: scale(1); } }
         
-        /* Меню действий с чатом */
-        .chat-action-menu {
-            opacity: 0; pointer-events: none; transition: all 0.2s;
+        /* Выпадающее меню профиля */
+        .profile-menu {
+            opacity: 0; pointer-events: none; transform: translateY(10px); transition: all 0.2s;
         }
-        /* Показываем меню при наведении на элемент истории или если меню активно */
-        .history-item:hover .chat-action-menu, .chat-action-menu.active {
-            opacity: 1; pointer-events: auto;
+        .profile-menu.active {
+            opacity: 1; pointer-events: auto; transform: translateY(0);
         }
+
+        .dropdown-menu { opacity: 0; pointer-events: none; transform: scale(0.95); transition: all 0.1s; }
+        .group:hover .dropdown-menu, .dropdown-menu:hover { opacity: 1; pointer-events: auto; transform: scale(1); }
 
         #sidebar { transition: all 0.3s ease-in-out; overflow: hidden; white-space: nowrap; }
         @media (min-width: 768px) { #sidebar.closed { width: 0; opacity: 0; } #sidebar.open { width: 16rem; opacity: 1; } }
         @media (max-width: 767px) { #sidebar { position: absolute; height: 100%; z-index: 40; transform: translateX(-100%); } #sidebar.open { transform: translateX(0); } }
-        .no-scrollbar::-webkit-scrollbar { display: none; }
+        
+        .modal { transition: opacity 0.2s ease-in-out; }
+        .modal.hidden { opacity: 0; pointer-events: none; }
+        .modal.flex { opacity: 1; pointer-events: auto; }
+        
+        /* Анимация для кнопки инкогнито */
+        .incognito-active {
+            color: #c084fc; /* purple-400 */
+            text-shadow: 0 0 10px rgba(192, 132, 252, 0.5);
+        }
     </style>
 </head>
 <body class="h-screen flex overflow-hidden relative text-sm md:text-base">
 
+    <!-- МОДАЛЬНОЕ ОКНО (Auth) -->
+    <div id="authModal" class="modal hidden fixed inset-0 z-50 bg-black/80 items-center justify-center p-4 backdrop-blur-sm">
+        <div class="bg-slate-900 border border-slate-700 rounded-2xl w-full max-w-md p-6 shadow-2xl relative">
+            <button onclick="closeModal()" class="absolute top-4 right-4 text-slate-500 hover:text-white">✕</button>
+            
+            <div id="loginFormSection">
+                <h2 class="text-2xl font-bold text-white mb-6 text-center">Вход</h2>
+                <form onsubmit="handleLogin(event)" class="space-y-4">
+                    <input type="email" id="loginEmail" placeholder="Email" class="w-full bg-slate-800 border border-slate-700 rounded-lg p-3 text-white outline-none" required>
+                    <input type="password" id="loginPass" maxlength="72" placeholder="Пароль" class="w-full bg-slate-800 border border-slate-700 rounded-lg p-3 text-white outline-none" required>
+                    <div id="loginError" class="text-red-400 text-xs hidden"></div>
+                    <button type="submit" class="w-full bg-blue-600 hover:bg-blue-700 text-white font-bold py-3 rounded-lg">Войти</button>
+                </form>
+                <p class="mt-4 text-center text-slate-400 text-sm">Нет аккаунта? <button onclick="showRegister()" class="text-blue-400 hover:underline">Регистрация</button></p>
+            </div>
+
+            <div id="regStep1" class="hidden">
+                <h2 class="text-2xl font-bold text-white mb-2 text-center">Регистрация</h2>
+                <form onsubmit="handleRegStep1(event)" class="space-y-4">
+                    <input type="email" id="regEmail" placeholder="Email" class="w-full bg-slate-800 border border-slate-700 rounded-lg p-3 text-white outline-none" required>
+                    <input type="password" id="regPass" maxlength="72" placeholder="Пароль (мин 8 символов)" class="w-full bg-slate-800 border border-slate-700 rounded-lg p-3 text-white outline-none" required minlength="8">
+                    <button type="submit" class="w-full bg-blue-600 hover:bg-blue-700 text-white font-bold py-3 rounded-lg">Далее</button>
+                </form>
+                <p class="mt-4 text-center text-slate-400 text-sm">Есть аккаунт? <button onclick="showLogin()" class="text-blue-400 hover:underline">Войти</button></p>
+            </div>
+
+            <div id="regStep2" class="hidden">
+                <h2 class="text-2xl font-bold text-white mb-2 text-center">Как вас зовут?</h2>
+                <form onsubmit="handleRegStep2(event)" class="space-y-4">
+                    <input type="text" id="regName" placeholder="Ваше имя" class="w-full bg-slate-800 border border-slate-700 rounded-lg p-3 text-white outline-none" required>
+                    <div id="regError" class="text-red-400 text-xs hidden"></div>
+                    <button type="submit" class="w-full bg-green-600 hover:bg-green-700 text-white font-bold py-3 rounded-lg">Завершить</button>
+                </form>
+                <button onclick="showRegister()" class="mt-4 w-full text-slate-400 hover:text-white text-sm">Назад</button>
+            </div>
+        </div>
+    </div>
+
     <!-- SIDEBAR -->
-    <aside id="sidebar" class="bg-slate-900 border-r border-slate-800 flex flex-col open w-64 shrink-0">
+    <aside id="sidebar" class="bg-slate-900 border-r border-slate-800 flex flex-col open w-64 shrink-0 relative">
         <div class="p-4 flex justify-between items-center">
-            <button onclick="openNewChat()" class="flex-1 flex items-center gap-2 border border-slate-700 hover:bg-slate-800 text-slate-200 rounded-lg px-3 py-3 transition-colors text-sm font-medium">
-                <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" class="w-4 h-4"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4.5v15m7.5-7.5h-15" /></svg>
+            <button onclick="startNewChat()" class="flex-1 flex items-center gap-2 border border-slate-700 hover:bg-slate-800 text-slate-200 rounded-lg px-3 py-3 transition-colors text-sm font-medium">
+                <i class="ph ph-plus text-lg"></i>
                 Новый чат
             </button>
             <button onclick="toggleSidebar()" class="md:hidden ml-2 p-2 text-slate-400">✕</button>
         </div>
         
-        <!-- СПИСОК ЧАТОВ -->
-        <div class="flex-1 overflow-y-auto no-scrollbar px-2 py-2 space-y-1" id="chatHistoryList">
-            <!-- Сюда JS загрузит чаты -->
-            <div class="text-center mt-4 text-slate-500 text-xs">Загрузка...</div>
+        <div class="flex-1 overflow-y-auto px-2 py-2 space-y-1" id="chatHistoryList">
+            <!-- Сюда грузятся чаты -->
         </div>
 
-        <div class="p-4 border-t border-slate-800">
-            <div class="flex items-center gap-3 text-slate-400">
-                <div class="w-8 h-8 rounded-full bg-gradient-to-br from-purple-500 to-blue-500"></div>
-                <span class="text-sm font-medium">Киноман</span>
+        <div class="p-4 border-t border-slate-800 relative">
+            <!-- КНОПКА ПРОФИЛЯ -->
+            <div id="profileSection" class="flex items-center gap-3 cursor-pointer p-2 rounded hover:bg-slate-800 transition-colors" onclick="toggleProfileMenu()">
+                <div class="w-8 h-8 rounded-full bg-gradient-to-br from-gray-600 to-gray-700 flex items-center justify-center shrink-0 text-white font-bold text-xs" id="avatarEl">?</div>
+                <div class="flex-1 min-w-0">
+                    <p id="userNameDisplay" class="text-sm font-medium text-slate-300 truncate">Войти</p>
+                </div>
+                <i class="ph ph-caret-up text-slate-500"></i>
+            </div>
+
+            <!-- ВЫПАДАЮЩЕЕ МЕНЮ ПРОФИЛЯ -->
+            <div id="profileMenu" class="profile-menu absolute bottom-full left-4 right-4 mb-2 bg-slate-800 border border-slate-700 rounded-xl shadow-2xl p-2 z-50">
+                <div class="text-xs text-slate-500 px-3 py-2 uppercase font-bold tracking-wider">Аккаунт</div>
+                <button onclick="logout()" class="w-full flex items-center gap-2 px-3 py-2 text-red-400 hover:bg-slate-700 rounded-lg transition-colors text-sm">
+                    <i class="ph ph-sign-out"></i> Выйти
+                </button>
             </div>
         </div>
     </aside>
@@ -74,20 +135,30 @@
     <main class="flex-1 flex flex-col h-full relative bg-[#0f172a] min-w-0">
         <div id="overlay" onclick="toggleSidebar()" class="absolute inset-0 bg-black/50 z-30 hidden md:hidden transition-opacity"></div>
         
-        <header class="bg-slate-900/80 backdrop-blur border-b border-slate-800 p-4 flex items-center gap-4 z-20 h-16">
-            <button onclick="toggleSidebar()" class="p-2 -ml-2 text-slate-400 hover:text-white hover:bg-slate-800 rounded-md">
-                <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" class="w-6 h-6"><path stroke-linecap="round" stroke-linejoin="round" d="M3.75 6.75h16.5M3.75 12h16.5m-16.5 5.25h16.5" /></svg>
-            </button>
-            <h1 class="text-lg font-semibold text-transparent bg-clip-text bg-gradient-to-r from-blue-400 to-purple-500 cursor-default">Gemini Films 🎬</h1>
+        <header class="bg-slate-900/80 backdrop-blur border-b border-slate-800 p-4 flex items-center justify-between gap-4 z-20 h-16">
+            <div class="flex items-center gap-3">
+                <button onclick="toggleSidebar()" class="p-2 -ml-2 text-slate-400 hover:text-white hover:bg-slate-800 rounded-md">
+                    <i class="ph ph-list text-xl"></i>
+                </button>
+                <h1 class="text-lg font-semibold text-transparent bg-clip-text bg-gradient-to-r from-blue-400 to-purple-500 cursor-default">Gemini Films</h1>
+            </div>
+
+            <!-- КНОПКА ИНКОГНИТО (Человек в шляпе) -->
+            <!-- Скрыта по умолчанию (hidden), покажем JS-ом если юзер залогинен -->
+            <div id="incognitoWrapper" class="hidden">
+                <button id="incognitoBtn" onclick="toggleIncognito()" class="p-2 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition-all group relative" title="Режим инкогнито">
+                    <!-- Иконка Детектива (шляпа и очки) -->
+                    <i class="ph ph-detective text-2xl"></i>
+                </button>
+            </div>
         </header>
 
         <div id="chatContainer" class="flex-1 overflow-y-auto p-4 space-y-6 scroll-smooth pb-32">
-            <!-- Welcome -->
             <div id="welcomeMessage" class="flex gap-4 max-w-3xl mx-auto animate-fade-in mt-10">
                 <div class="w-8 h-8 rounded-full bg-gradient-to-tr from-blue-500 to-purple-600 flex items-center justify-center flex-shrink-0"><span class="text-xs font-bold text-white">AI</span></div>
                 <div class="py-2 px-0 text-slate-200">
                     <p class="text-lg font-medium mb-2">Привет! Я твой персональный кинокритик.</p>
-                    <p class="text-slate-400">Напиши, что хочешь посмотреть, и я создам подборку.</p>
+                    <p class="text-slate-400">Напиши, что хочешь посмотреть.</p>
                 </div>
             </div>
         </div>
@@ -97,7 +168,7 @@
                 <form id="chatForm" class="relative flex items-end shadow-2xl rounded-xl bg-slate-800 border border-slate-700 focus-within:border-blue-500 transition-all">
                     <textarea id="userInput" rows="1" placeholder="Напиши запрос..." class="w-full bg-transparent text-white p-4 pr-12 resize-none outline-none max-h-32 overflow-y-auto" oninput="this.style.height='';this.style.height=this.scrollHeight+'px'" onkeydown="if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();document.getElementById('submitBtn').click();}"></textarea>
                     <button type="submit" id="submitBtn" class="absolute right-2 bottom-2 p-2 text-slate-400 hover:text-white hover:bg-blue-600 rounded-lg transition-colors disabled:opacity-50">
-                        <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" viewBox="0 0 20 20" fill="currentColor"><path d="M10.894 2.553a1 1 0 00-1.788 0l-7 14a1 1 0 001.169 1.409l5-1.429A1 1 0 009 15.571V11a1 1 0 112 0v4.571a1 1 0 00.725.962l5 1.428a1 1 0 001.17-1.408l-7-14z" /></svg>
+                        <i class="ph ph-paper-plane-right text-lg"></i>
                     </button>
                 </form>
             </div>
@@ -105,341 +176,408 @@
     </main>
 
     <script>
-        // === ID ПОЛЬЗОВАТЕЛЯ ===
-        let userId = localStorage.getItem('gemini_user_id');
-        if (!userId) {
-            userId = 'user_' + Math.random().toString(36).substr(2, 9);
-            localStorage.setItem('gemini_user_id', userId);
-        }
+        let currentUser = JSON.parse(localStorage.getItem('gemini_user') || 'null');
+        let activeChatId = null;
+        let activeSessionId = Date.now();
+        let regDataTemp = {};
+        
+        let isIncognito = false;
 
-        let activeChatId = null; // ID текущего открытого чата
         const chatContainer = document.getElementById('chatContainer');
         const welcomeMessage = document.getElementById('welcomeMessage');
         const chatHistoryList = document.getElementById('chatHistoryList');
         const sidebar = document.getElementById('sidebar');
         const overlay = document.getElementById('overlay');
+        const authModal = document.getElementById('authModal');
+        const profileMenu = document.getElementById('profileMenu');
+        const incognitoWrapper = document.getElementById('incognitoWrapper');
+        const incognitoBtn = document.getElementById('incognitoBtn');
 
-        // === ИНИЦИАЛИЗАЦИЯ ИСТОРИИ С МЯГКОЙ ОБРАБОТКОЙ ОШИБОК ===
-        async function loadHistory() {
-            try {
-                const res = await fetch(`http://127.0.0.1:8000/api/chats/${userId}`);
-                if (!res.ok) throw new Error('Ошибка сети');
-                
-                const data = await res.json();
-                chatHistoryList.innerHTML = '';
-                
-                if (data.chats.length === 0) {
-                    chatHistoryList.innerHTML = '<div class="px-4 py-2 text-xs text-slate-500 text-center">История пуста</div>';
-                } else {
-                    data.chats.forEach(chat => renderHistoryItem(chat));
-                }
-            } catch (e) { 
-                console.warn("Server unavailable:", e);
-                // Показываем кнопку повтора вместо краша
-                chatHistoryList.innerHTML = `
-                    <div class="flex flex-col items-center justify-center p-4 text-center">
-                        <p class="text-xs text-red-400 mb-2">Ошибка соединения</p>
-                        <button onclick="loadHistory()" class="text-xs bg-slate-800 hover:bg-slate-700 px-3 py-1 rounded text-slate-300">Обновить</button>
-                    </div>
-                `;
+        // === Init ===
+        updateProfileUI();
+        if (currentUser) {
+            loadHistory();
+        }
+
+        // === INCOGNITO LOGIC ===
+        function toggleIncognito() {
+            if (!currentUser) return;
+            isIncognito = !isIncognito;
+            
+            if(isIncognito) {
+                incognitoBtn.classList.add('text-purple-400', 'bg-purple-400/10');
+                incognitoBtn.classList.remove('text-slate-400');
+                startNewChat(); 
+                const msg = createMessageBlock('ai');
+                msg.innerHTML = `<p class="text-purple-300 italic text-sm flex items-center gap-2"><i class="ph ph-detective"></i> Режим инкогнито включен. История не сохраняется.</p>`;
+            } else {
+                incognitoBtn.classList.remove('text-purple-400', 'bg-purple-400/10');
+                incognitoBtn.classList.add('text-slate-400');
+                startNewChat();
             }
         }
-        loadHistory();
-        initSidebar();
 
-        // === ОТРИСОВКА ЭЛЕМЕНТА ИСТОРИИ (С МЕНЮ) ===
-        function renderHistoryItem(chat) {
+        // === PROFILE UI ===
+        function updateProfileUI() {
+            const nameEl = document.getElementById('userNameDisplay');
+            const avatarEl = document.getElementById('avatarEl');
+            
+            if (currentUser) {
+                nameEl.textContent = currentUser.name;
+                avatarEl.textContent = currentUser.name[0].toUpperCase();
+                avatarEl.classList.remove('from-gray-600', 'to-gray-700');
+                avatarEl.classList.add('from-purple-500', 'to-blue-500');
+                incognitoWrapper.classList.remove('hidden');
+                if (chatHistoryList.innerHTML.includes('Войдите')) chatHistoryList.innerHTML = ''; 
+            } else {
+                nameEl.textContent = "Войти";
+                avatarEl.textContent = "?";
+                avatarEl.classList.add('from-gray-600', 'to-gray-700');
+                avatarEl.classList.remove('from-purple-500', 'to-blue-500');
+                incognitoWrapper.classList.add('hidden');
+                isIncognito = false; 
+                incognitoBtn.classList.remove('text-purple-400', 'bg-purple-400/10');
+                chatHistoryList.innerHTML = '<div class="text-center mt-4 text-slate-500 text-xs px-2">Войдите, чтобы сохранять историю</div>';
+            }
+        }
+
+        function toggleProfileMenu() {
+            if (!currentUser) { openModal(); return; }
+            profileMenu.classList.toggle('active');
+        }
+        
+        document.addEventListener('click', (e) => {
+            const section = document.getElementById('profileSection');
+            if (!section.contains(e.target) && !profileMenu.contains(e.target)) {
+                profileMenu.classList.remove('active');
+            }
+        });
+
+        function logout() {
+            if(confirm("Выйти из аккаунта?")) {
+                localStorage.removeItem('gemini_user');
+                currentUser = null;
+                profileMenu.classList.remove('active');
+                startNewChat();
+                updateProfileUI();
+            }
+        }
+
+        // === AUTH ===
+        function openModal() { authModal.classList.remove('hidden'); authModal.classList.add('flex'); showLogin(); }
+        function closeModal() { authModal.classList.add('hidden'); authModal.classList.remove('flex'); }
+        function showLogin() {
+            document.getElementById('loginFormSection').classList.remove('hidden');
+            document.getElementById('regStep1').classList.add('hidden');
+            document.getElementById('regStep2').classList.add('hidden');
+        }
+        function showRegister() {
+            document.getElementById('loginFormSection').classList.add('hidden');
+            document.getElementById('regStep1').classList.remove('hidden');
+            document.getElementById('regStep2').classList.add('hidden');
+        }
+
+        async function handleLogin(e) {
+            e.preventDefault();
+            try {
+                const res = await fetch('http://127.0.0.1:8000/api/login', {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({
+                        email: document.getElementById('loginEmail').value,
+                        password: document.getElementById('loginPass').value
+                    })
+                });
+                const data = await res.json();
+                if (!res.ok) throw new Error(data.detail);
+                
+                currentUser = { id: data.user_id, name: data.user_name };
+                localStorage.setItem('gemini_user', JSON.stringify(currentUser));
+                closeModal();
+                updateProfileUI(); 
+                await loadHistory(); 
+            } catch (err) {
+                const el = document.getElementById('loginError');
+                el.textContent = err.message; el.classList.remove('hidden');
+            }
+        }
+
+        function handleRegStep1(e) {
+            e.preventDefault();
+            regDataTemp.email = document.getElementById('regEmail').value;
+            regDataTemp.password = document.getElementById('regPass').value;
+            document.getElementById('regStep1').classList.add('hidden');
+            document.getElementById('regStep2').classList.remove('hidden');
+        }
+
+        async function handleRegStep2(e) {
+            e.preventDefault();
+            regDataTemp.user_name = document.getElementById('regName').value;
+            try {
+                const res = await fetch('http://127.0.0.1:8000/api/register', {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify(regDataTemp)
+                });
+                const data = await res.json();
+                if (!res.ok) throw new Error(data.detail);
+
+                currentUser = { id: data.user_id, name: regDataTemp.user_name };
+                localStorage.setItem('gemini_user', JSON.stringify(currentUser));
+                closeModal();
+                updateProfileUI();
+                startNewChat();
+            } catch (err) {
+                const el = document.getElementById('regError');
+                el.textContent = err.message; el.classList.remove('hidden');
+            }
+        }
+
+        // === Chat History Logic ===
+
+        async function loadHistory() {
+            if (!currentUser) return;
+            try {
+                const res = await fetch(`http://127.0.0.1:8000/api/chats/${currentUser.id}`);
+                const data = await res.json();
+                chatHistoryList.innerHTML = '';
+                if(data.chats.length === 0) {
+                    chatHistoryList.innerHTML = '<div class="text-center mt-4 text-slate-500 text-xs" id="emptyHistoryMsg">История пуста</div>';
+                } else {
+                    data.chats.forEach(chat => renderHistoryItem(chat, false));
+                }
+            } catch (e) { console.error(e); }
+        }
+
+        // Функция отрисовки элемента истории
+        function renderHistoryItem(chat, shouldPrepend = true) {
+            if (chatHistoryList.innerHTML.includes('История пуста')) {
+                chatHistoryList.innerHTML = '';
+            }
+
             const div = document.createElement('div');
-            div.className = "history-item group relative w-full text-left rounded-md transition-colors hover:bg-slate-800 flex items-center mb-1";
-            if (activeChatId === chat.id) div.classList.add('bg-slate-800'); // Подсветка активного
+            div.id = `chat-item-${chat.id}`;
+            div.className = "history-item group relative w-full text-left rounded-md transition-colors hover:bg-slate-800 flex items-center mb-1 pr-1";
+            
+            if (activeChatId === chat.id) div.classList.add('bg-slate-800');
 
-            // Кнопка открытия чата
             const btn = document.createElement('button');
+            // Здесь класс 'truncate' сам сделает троеточие, если текст не влезет
             btn.className = "flex-1 px-3 py-2 text-sm text-slate-300 truncate flex items-center gap-2";
-            btn.innerHTML = `<span class="truncate">${chat.title}</span>`;
+            btn.innerHTML = `<i class="ph ph-chat-circle"></i> <span class="truncate">${chat.title}</span>`;
             btn.onclick = () => loadChat(chat.id);
 
-            // Кнопка меню (три точки)
+            const menuWrapper = document.createElement('div');
+            menuWrapper.className = "relative";
             const menuBtn = document.createElement('button');
-            menuBtn.className = "chat-action-menu p-2 text-slate-500 hover:text-white mr-1 rounded";
-            menuBtn.innerHTML = `
-                <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" class="w-4 h-4">
-                    <path stroke-linecap="round" stroke-linejoin="round" d="M6.75 12a.75.75 0 11-1.5 0 .75.75 0 011.5 0zM12.75 12a.75.75 0 11-1.5 0 .75.75 0 011.5 0zM18.75 12a.75.75 0 11-1.5 0 .75.75 0 011.5 0z" />
-                </svg>`;
+            menuBtn.className = "p-1.5 text-slate-500 hover:text-white rounded opacity-0 group-hover:opacity-100 transition-opacity";
+            menuBtn.innerHTML = `<i class="ph ph-dots-three-vertical"></i>`;
             
-            // Выпадающее меню удаления
             const dropdown = document.createElement('div');
-            dropdown.className = "dropdown-menu absolute right-0 top-8 bg-slate-900 border border-slate-700 rounded shadow-lg z-50 p-1 hidden w-32";
-            dropdown.innerHTML = `
-                <button class="text-red-400 hover:bg-slate-800 px-2 py-2 text-xs w-full text-left rounded flex items-center gap-2 transition-colors">
-                    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" class="w-3 h-3"><path fill-rule="evenodd" d="M8.75 1A2.75 2.75 0 006 3.75v.443c-.795.077-1.584.176-2.365.298a.75.75 0 10.23 1.482l.149-.022.841 10.518A2.75 2.75 0 007.596 19h4.807a2.75 2.75 0 002.742-2.53l.841-10.52.149.023a.75.75 0 00.23-1.482A41.03 41.03 0 0014 4.193V3.75A2.75 2.75 0 0011.25 1h-2.5zM10 4c.84 0 1.673.025 2.5.075V3.75c0-.69-.56-1.25-1.25-1.25h-2.5c-.69 0-1.25.56-1.25 1.25v.325C8.327 4.025 9.16 4 10 4zM8.58 7.72a.75.75 0 00-1.5.06l.3 7.5a.75.75 0 101.5-.06l-.3-7.5zm4.34.06a.75.75 0 10-1.5-.06l-.3 7.5a.75.75 0 101.5.06l.3-7.5z" clip-rule="evenodd" /></svg>
-                    Удалить чат
-                </button>`;
+            dropdown.className = "dropdown-menu absolute right-0 top-6 bg-slate-900 border border-slate-700 rounded shadow-xl z-50 p-1 hidden w-32";
+            dropdown.innerHTML = `<button class="text-red-400 hover:bg-slate-800 px-2 py-2 text-xs w-full text-left rounded flex items-center gap-2"><i class="ph ph-trash"></i> Удалить чат</button>`;
 
-            // Логика меню
             menuBtn.onclick = (e) => {
                 e.stopPropagation();
-                // Закрываем другие открытые меню
-                document.querySelectorAll('.dropdown-menu').forEach(el => {
-                    if (el !== dropdown) el.classList.add('hidden');
-                });
-                dropdown.classList.toggle('hidden');
+                document.querySelectorAll('.dropdown-menu').forEach(el => el.classList.add('hidden'));
+                dropdown.classList.remove('hidden');
             };
 
-            // Логика удаления
             dropdown.querySelector('button').onclick = async (e) => {
                 e.stopPropagation();
-                if (confirm('Удалить этот чат навсегда?')) {
-                    await deleteChat(chat.id);
+                if(confirm('Удалить этот чат?')) {
+                    await fetch(`http://127.0.0.1:8000/api/chat/${chat.id}?user_id=${currentUser.id}`, { method: 'DELETE' });
                     div.remove();
-                    // Если удалили активный чат — сбрасываем на новый
-                    if (activeChatId === chat.id) openNewChat();
+                    
+                    if(chatHistoryList.children.length === 0) {
+                        chatHistoryList.innerHTML = '<div class="text-center mt-4 text-slate-500 text-xs" id="emptyHistoryMsg">История пуста</div>';
+                    }
+
+                    if(activeChatId === chat.id) startNewChat();
                 }
             };
-
-            // Закрытие при клике вне
-            document.addEventListener('click', (e) => {
-                if (!div.contains(e.target)) dropdown.classList.add('hidden');
-            });
-
-            div.appendChild(btn);
-            div.appendChild(menuBtn);
-            div.appendChild(dropdown);
+            document.addEventListener('click', (e) => { if(!menuWrapper.contains(e.target)) dropdown.classList.add('hidden'); });
             
-            // Вставляем в начало списка (новые сверху)
-            if (chatHistoryList.firstChild && chatHistoryList.firstChild.className?.includes('history-item')) {
-                chatHistoryList.insertBefore(div, chatHistoryList.firstChild);
+            div.appendChild(btn); 
+            menuWrapper.appendChild(menuBtn); 
+            menuWrapper.appendChild(dropdown); 
+            div.appendChild(menuWrapper);
+            
+            if (shouldPrepend) {
+                chatHistoryList.prepend(div);
             } else {
                 chatHistoryList.appendChild(div);
             }
         }
 
-        // === API ДЕЙСТВИЯ ===
-        async function deleteChat(chatId) {
-            try {
-                await fetch(`http://127.0.0.1:8000/api/chat/${chatId}`, { method: 'DELETE' });
-            } catch(e) { console.error("Не удалось удалить чат", e); }
-        }
-
-        function openNewChat() {
-            activeChatId = null;
-            chatContainer.innerHTML = '';
-            welcomeMessage.style.display = 'flex';
-            chatContainer.appendChild(welcomeMessage);
-            
-            // Снимаем подсветку со всех элементов истории
-            document.querySelectorAll('.history-item').forEach(el => el.classList.remove('bg-slate-800'));
-            
-            if (window.innerWidth < 768) toggleSidebar();
-        }
-
         async function loadChat(chatId) {
+            if (!currentUser) return;
+            
             activeChatId = chatId;
+            activeSessionId = Date.now(); 
+
+            document.querySelectorAll('.history-item').forEach(el => el.classList.remove('bg-slate-800'));
+            const activeItem = document.getElementById(`chat-item-${chatId}`);
+            if (activeItem) activeItem.classList.add('bg-slate-800');
+
             chatContainer.innerHTML = '';
             welcomeMessage.style.display = 'none';
-            
-            // Подсветка активного элемента
-            document.querySelectorAll('.history-item').forEach(el => el.classList.remove('bg-slate-800'));
-            // Найти элемент в DOM сложно без ID, поэтому просто перезагружаем историю для обновления стилей (или можно оставить как есть)
-            
             const loader = createLoadingBlock();
             
-            try {
-                const res = await fetch(`http://127.0.0.1:8000/api/chat/${chatId}`);
-                if (!res.ok) throw new Error("Ошибка загрузки");
-                const data = await res.json();
-                loader.remove();
+            if (window.innerWidth < 768) toggleSidebar();
 
-                // Отрисовка истории
-                for (const msg of data.messages) {
-                    if (msg.role === 'user') {
-                        createMessageBlock('user').textContent = msg.content;
-                    } else {
-                        const aiDiv = createMessageBlock('ai');
-                        // Рендерим мгновенно без печатания для истории
-                        await renderJsonResponse(aiDiv, msg.content, null, true); 
+            try {
+                const res = await fetch(`http://127.0.0.1:8000/api/chat/${chatId}?user_id=${currentUser.id}`);
+                if (!res.ok) throw new Error('Ошибка загрузки чата');
+                
+                const data = await res.json();
+                loader.remove(); 
+
+                if (data.messages) {
+                    for (const msg of data.messages) {
+                        const role = (msg.role === 'user') ? 'user' : 'ai';
+                        const msgBlock = createMessageBlock(role);
+
+                        if (role === 'user') {
+                            msgBlock.textContent = msg.content;
+                        } else {
+                            try {
+                                const jsonContent = JSON.parse(msg.content);
+                                await renderJsonResponse(msgBlock, jsonContent, null, true);
+                            } catch (e) {
+                                msgBlock.innerHTML = marked.parse(msg.content);
+                                msgBlock.querySelectorAll('a').forEach(a => a.setAttribute('target', '_blank'));
+                            }
+                        }
                     }
                 }
-            } catch(e) {
+                chatContainer.scrollTop = chatContainer.scrollHeight;
+
+            } catch (err) {
+                console.error(err);
                 loader.remove();
-                showError("Не удалось загрузить историю чата.");
+                showError("Не удалось загрузить историю этого чата.");
             }
-            
-            if (window.innerWidth < 768) toggleSidebar();
         }
 
-        // === ОТПРАВКА ===
+        // === Send Logic ===
         document.getElementById('chatForm').addEventListener('submit', async (e) => {
             e.preventDefault();
             const btn = document.getElementById('submitBtn');
             const input = document.getElementById('userInput');
             const text = input.value.trim();
-            if (!text || btn.disabled) return;
+            if(!text || btn.disabled) return;
 
+            const sessionId = activeSessionId;
             welcomeMessage.style.display = 'none';
             createMessageBlock('user').textContent = text;
             input.value = '';
             input.style.height = 'auto';
             btn.disabled = true;
-
-            const loading = createLoadingBlock();
+            const loader = createLoadingBlock();
 
             try {
+                const reqIncognito = isIncognito || !currentUser; 
+                const uid = (currentUser && !isIncognito) ? currentUser.id : null;
+
                 const res = await fetch('http://127.0.0.1:8000/api/recommend', {
                     method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ query: text, user_id: userId, chat_id: activeChatId })
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({ 
+                        query: text, 
+                        user_id: uid, 
+                        chat_id: isIncognito ? null : activeChatId, 
+                        incognito: reqIncognito
+                    })
                 });
-
-                if (!res.ok) throw new Error('Ошибка сервера. Код: ' + res.status);
                 
-                const data = await responseJsonOrError(res);
-                
-                loading.remove();
+                const data = await res.json();
+                loader.remove();
 
-                // Если вернулась ошибка API (например, JSON decode error)
-                if (data.response && data.response.error) {
-                    showError(data.response.error);
-                } else {
-                    // Успешный ответ
-                    const resultJson = data.response;
-                    const aiDiv = createMessageBlock('ai');
-                    
-                    // Если это новый чат, обновляем ID и сайдбар
-                    if (data.response.is_new) {
-                        activeChatId = data.response.chat_id;
-                        renderHistoryItem({ id: activeChatId, title: text.substring(0, 25) + (text.length>25?'...':'') });
+                if(sessionId === activeSessionId) {
+                    if(data.response.error) showError(data.response.error);
+                    else {
+                        if(data.response.is_new && currentUser && !isIncognito) {
+                            activeChatId = data.response.chat_id;
+                            document.querySelectorAll('.history-item').forEach(el => el.classList.remove('bg-slate-800'));
+                            
+                            // === ИСПРАВЛЕНИЕ: ПЕРЕДАЕМ 'text' БЕЗ РУЧНОЙ ОБРЕЗКИ И ДОБАВЛЕНИЯ '...' ===
+                            // CSS (класс truncate) сделает это сам при необходимости
+                            renderHistoryItem({id: activeChatId, title: text}, true);
+                        }
+                        await renderJsonResponse(createMessageBlock('ai'), data.response, sessionId);
                     }
-                    
-                    await renderJsonResponse(aiDiv, resultJson);
                 }
-
-            } catch (err) {
-                loading.remove();
-                // Человекочитаемые ошибки
-                if (err.message.includes('Failed to fetch')) {
-                    showError("Нет соединения с сервером. Проверьте интернет или запустите backend.");
-                } else if (err.message.includes('500')) {
-                    showError("Внутренняя ошибка сервера. Попробуйте позже.");
-                } else {
-                    showError("Что-то пошло не так: " + err.message);
-                }
+            } catch(err) {
+                loader.remove();
+                if(sessionId === activeSessionId) showError("Ошибка соединения с сервером.");
             } finally {
-                btn.disabled = false;
-                input.focus();
+                if(sessionId === activeSessionId) { btn.disabled = false; input.focus(); }
             }
         });
 
-        // Помощник для безопасного парсинга JSON ошибки
-        async function responseJsonOrError(res) {
-            try { return await res.json(); } 
-            catch { throw new Error(res.statusText); }
-        }
-
-        // === ВСПОМОГАТЕЛЬНЫЕ ФУНКЦИИ (UI) ===
-        function showError(msg) {
-            const div = createMessageBlock('ai');
-            // Красивый блок ошибки вместо кода
-            div.innerHTML = `
-                <div class="bg-red-500/10 border border-red-500/20 text-red-200 p-4 rounded-lg flex items-start gap-3">
-                    <svg class="w-5 h-5 mt-0.5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/></svg>
-                    <div>
-                        <p class="font-semibold text-sm">Ошибка</p>
-                        <p class="text-sm opacity-90">${msg}</p>
-                    </div>
-                </div>`;
-        }
-
+        // === Helpers ===
         function createMessageBlock(role) {
             const div = document.createElement('div');
-            div.className = `flex gap-4 max-w-3xl mx-auto animate-fade-in ${role === 'user' ? 'flex-row-reverse' : ''}`;
-            const avatar = document.createElement('div');
-            avatar.className = `w-8 h-8 rounded-full flex items-center justify-center shrink-0 ${role === 'user' ? 'bg-slate-600' : 'bg-gradient-to-tr from-blue-500 to-purple-600'}`;
-            avatar.innerHTML = role === 'user' ? '👤' : '<span class="text-xs font-bold text-white">AI</span>';
+            div.className = `flex gap-4 max-w-3xl mx-auto animate-fade-in ${role==='user'?'flex-row-reverse':''}`;
+            div.innerHTML = `<div class="w-8 h-8 rounded-full flex items-center justify-center shrink-0 ${role==='user'?'bg-slate-600':'bg-gradient-to-tr from-blue-500 to-purple-600'} text-white text-xs font-bold">${role==='user'?'👤':'AI'}</div>`;
             const content = document.createElement('div');
-            content.className = role === 'user' ? 'p-4 shadow-md max-w-[85%] bg-blue-600 text-white rounded-2xl rounded-tr-none' : 'py-2 px-0 text-slate-200 w-full';
-            div.appendChild(avatar); div.appendChild(content);
-            chatContainer.appendChild(div);
-            chatContainer.scrollTop = chatContainer.scrollHeight;
+            content.className = role==='user'?'p-4 shadow-md max-w-[85%] bg-blue-600 text-white rounded-2xl rounded-tr-none':'py-2 px-0 text-slate-200 w-full';
+            div.appendChild(content); chatContainer.appendChild(div); chatContainer.scrollTop=chatContainer.scrollHeight;
             return content;
         }
-
         function createLoadingBlock() {
-            const div = document.createElement('div');
-            div.className = "flex gap-4 max-w-3xl mx-auto animate-fade-in";
-            div.innerHTML = `<div class="w-8 h-8 rounded-full bg-gradient-to-tr from-blue-500 to-purple-600 flex items-center justify-center shrink-0"><span class="text-xs font-bold text-white">AI</span></div><div class="flex items-center h-8 ml-0"><div class="flex items-center gap-1"><div class="w-2 h-2 bg-slate-400 rounded-full typing-dot"></div><div class="w-2 h-2 bg-slate-400 rounded-full typing-dot"></div><div class="w-2 h-2 bg-slate-400 rounded-full typing-dot"></div></div></div>`;
-            chatContainer.appendChild(div);
-            chatContainer.scrollTop = chatContainer.scrollHeight;
-            return div;
+            const div = document.createElement('div'); div.className="flex gap-4 max-w-3xl mx-auto animate-fade-in";
+            div.innerHTML=`<div class="w-8 h-8 rounded-full bg-gradient-to-tr from-blue-500 to-purple-600 flex items-center justify-center shrink-0 text-white text-xs font-bold">AI</div><div class="flex items-center h-8"><div class="flex gap-1"><div class="w-2 h-2 bg-slate-400 rounded-full typing-dot"></div><div class="w-2 h-2 bg-slate-400 rounded-full typing-dot"></div><div class="w-2 h-2 bg-slate-400 rounded-full typing-dot"></div></div></div>`;
+            chatContainer.appendChild(div); chatContainer.scrollTop=chatContainer.scrollHeight; return div;
         }
-
-        // Рендер JSON
-        async function renderJsonResponse(container, data, sessionId, isInstant = false) {
-            // Вступление
-            if (data.init_message) {
-                const p = document.createElement('div');
-                p.className = 'prose mb-4 text-slate-200 leading-7';
-                container.appendChild(p);
-                if(isInstant) p.innerHTML = marked.parse(data.init_message);
-                else await typeWriter(p, data.init_message);
+        function showError(msg) {
+            const div = createMessageBlock('ai');
+            div.innerHTML = `<div class="bg-red-500/10 border border-red-500/20 text-red-200 p-3 rounded-lg text-sm flex items-center gap-2"><i class="ph ph-warning"></i> ${msg}</div>`;
+        }
+        async function renderJsonResponse(container, data, sessionId, isInstant=false) {
+            if(data.init_message) {
+                const p = document.createElement('div'); p.className='prose mb-4 text-slate-200 leading-7'; container.appendChild(p);
+                isInstant ? p.innerHTML=marked.parse(data.init_message) : await typeWriter(p, data.init_message, sessionId);
             }
-            // Фильмы
-            if (data.movies) {
-                for (const m of data.movies) {
-                    const card = document.createElement('div');
-                    card.className = 'movie-card show'; 
-                    const link = `https://www.google.com/search?q=${encodeURIComponent(m.title + " смотреть")}`;
-                    card.innerHTML = `
-                        <div class="flex justify-between items-start"><a href="${link}" target="_blank" class="movie-title hover:underline">${m.title}</a>${m.rating ? `<span class="movie-rating">${m.rating}</span>` : ''}</div>
-                        <div class="movie-info mt-1"><span>${m.year||''}</span><span class="mx-1 text-slate-500">•</span><span>${m.genre||''}</span>${m.sizon ? `<span class="ml-2 text-xs bg-slate-700 px-2 rounded">${m.sizon}</span>` : ''}</div>
-                        <div class="movie-desc">${m.description||''}</div>
-                    `;
+            if(data.movies) {
+                for(const m of data.movies) {
+                    if(sessionId && sessionId !== activeSessionId) return;
+                    const card = document.createElement('div'); card.className='movie-card show';
+                    card.innerHTML = `<div class="flex justify-between items-start"><a href="https://www.google.com/search?q=${encodeURIComponent(m.title+" смотреть")}" target="_blank" class="movie-title hover:underline">${m.title}</a>${m.rating?`<span class="movie-rating">${m.rating}</span>`:''}</div><div class="movie-info mt-1"><span>${m.year||''}</span><span class="mx-1 text-slate-500">•</span><span>${m.genre||''}</span>${m.sizon?`<span class="ml-2 text-xs bg-slate-700 px-2 rounded text-slate-300">${m.sizon}</span>`:''}</div><div class="movie-desc text-slate-300 text-sm mt-2">${m.description||''}</div>`;
                     container.appendChild(card);
-                    if(!isInstant) {
-                        chatContainer.scrollTop = chatContainer.scrollHeight;
-                        await new Promise(r => setTimeout(r, 150));
-                    }
+                    if(!isInstant) { chatContainer.scrollTop=chatContainer.scrollHeight; await new Promise(r=>setTimeout(r,150)); }
                 }
             }
-            // Заключение
-            if (data.final_message) {
-                const p = document.createElement('div');
-                p.className = 'prose mt-4 text-slate-200 leading-7';
-                container.appendChild(p);
-                if(isInstant) p.innerHTML = marked.parse(data.final_message);
-                else await typeWriter(p, data.final_message);
+            if(data.final_message) {
+                const p = document.createElement('div'); p.className='prose mt-4 text-slate-200 leading-7'; container.appendChild(p);
+                isInstant ? p.innerHTML=marked.parse(data.final_message) : await typeWriter(p, data.final_message, sessionId);
             }
         }
-
-        function typeWriter(element, text) {
+        function typeWriter(element, text, sessionId) {
             return new Promise(resolve => {
-                let i = 0; const speed = 5; const step = 4;
+                let i=0; const speed=5; const step=4;
                 function type() {
-                    if (i < text.length) {
-                        element.innerHTML = marked.parse(text.substring(0, i + step));
-                        element.querySelectorAll('a').forEach(a => a.setAttribute('target', '_blank'));
-                        i += step;
-                        chatContainer.scrollTop = chatContainer.scrollHeight;
-                        setTimeout(type, speed);
-                    } else {
-                        element.innerHTML = marked.parse(text);
-                        resolve();
-                    }
+                    if(sessionId && sessionId !== activeSessionId) return;
+                    if(i<text.length) {
+                        element.innerHTML = marked.parse(text.substring(0, i+step));
+                        element.querySelectorAll('a').forEach(a=>a.setAttribute('target','_blank'));
+                        i+=step; chatContainer.scrollTop=chatContainer.scrollHeight; setTimeout(type, speed);
+                    } else { element.innerHTML=marked.parse(text); resolve(); }
                 }
                 type();
             });
         }
-
-        // Сайдбар UI
-        function initSidebar() {
-            if (window.innerWidth < 768) { sidebar.classList.remove('open'); sidebar.classList.add('closed'); } 
-            else { sidebar.classList.add('open'); sidebar.classList.remove('closed'); }
+        function startNewChat() {
+            activeChatId = null;
+            activeSessionId = Date.now();
+            chatContainer.innerHTML = '';
+            welcomeMessage.style.display = 'flex';
+            chatContainer.appendChild(welcomeMessage);
+            document.querySelectorAll('.history-item').forEach(el => el.classList.remove('bg-slate-800'));
+            if(window.innerWidth < 768) toggleSidebar();
         }
-        function toggleSidebar() {
-            const isOpen = sidebar.classList.contains('open');
-            if (isOpen) { sidebar.classList.remove('open'); sidebar.classList.add('closed'); overlay.classList.add('hidden'); }
-            else { sidebar.classList.remove('closed'); sidebar.classList.add('open'); if (window.innerWidth < 768) overlay.classList.remove('hidden'); }
-        }
+        function toggleSidebar() { const isOpen=sidebar.classList.contains('open'); if(isOpen){sidebar.classList.remove('open');sidebar.classList.add('closed');overlay.classList.add('hidden');}else{sidebar.classList.remove('closed');sidebar.classList.add('open');if(window.innerWidth<768)overlay.classList.remove('hidden');} }
     </script>
 </body>
 </html>
