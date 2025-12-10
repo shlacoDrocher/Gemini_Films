@@ -4,185 +4,272 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Gemini Films</title>
+    <!-- Tailwind -->
     <script src="https://cdn.tailwindcss.com"></script>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600;700&display=swap" rel="stylesheet">
+    <!-- Fonts -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <!-- Markdown -->
     <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
-    <!-- Иконки Phosphor (нужны для шляпы и очков) -->
+    <!-- Icons -->
     <script src="https://unpkg.com/@phosphor-icons/web"></script>
     
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        background: '#000000',
+                        surface: '#09090b', 
+                        surfaceHighlight: '#18181b', 
+                        border: '#27272a',
+                        primary: '#ffffff',
+                        secondary: '#a1a1aa',
+                        accent: '#3b82f6', 
+                    },
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                    },
+                    animation: {
+                        'fade-in': 'fadeIn 0.3s ease-out forwards',
+                        'wave': 'wave 1.2s ease-in-out infinite',
+                    },
+                    keyframes: {
+                        fadeIn: {
+                            '0%': { opacity: '0', transform: 'translateY(10px)' },
+                            '100%': { opacity: '1', transform: 'translateY(0)' },
+                        },
+                        wave: {
+                            '0%, 100%': { height: '6px' },
+                            '50%': { height: '16px' },
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+
     <style>
-        body { font-family: 'Inter', sans-serif; background-color: #0f172a; color: #e2e8f0; }
+        body { 
+            background-color: #000000; 
+            color: #ffffff; 
+            font-family: 'Inter', sans-serif;
+            overflow: hidden; /* Глобально скрываем скролл body */
+        }
+        
+        /* Стили скроллбара */
         ::-webkit-scrollbar { width: 6px; }
         ::-webkit-scrollbar-track { background: transparent; }
-        ::-webkit-scrollbar-thumb { background: #334155; border-radius: 3px; }
-        
-        .movie-card {
-            background-color: #1e293b; border: 1px solid #334155; border-radius: 0.75rem; padding: 1rem;
-            margin: 0.75rem 0; transition: all 0.2s; opacity: 0; transform: translateY(10px);
+        ::-webkit-scrollbar-thumb { background: #3f3f46; border-radius: 3px; }
+        ::-webkit-scrollbar-thumb:hover { background: #52525b; }
+
+        .movie-link { color: #fff; font-weight: 700; text-decoration: none; border-bottom: 1px solid transparent; transition: border-color 0.2s; }
+        .movie-link:hover { text-decoration: underline; text-decoration-color: #3b82f6; }
+
+        .movie-separator {
+            text-align: center; color: #52525b; font-weight: bold; margin: 2rem 0; user-select: none;
+            display: flex; align-items: center; justify-content: center; gap: 10px; opacity: 0.5;
         }
-        .movie-card.show { opacity: 1; transform: translateY(0); }
-        .movie-card:hover { border-color: #60a5fa; box-shadow: 0 4px 6px -1px rgba(0,0,0,0.2); }
-        
-        .movie-title { color: #60a5fa; font-weight: 700; font-size: 1.1rem; }
-        .movie-rating { color: #fbbf24; background: rgba(251, 191, 36, 0.1); padding: 2px 6px; border-radius: 4px; font-size: 0.8rem; }
-        
-        .typing-dot { animation: typing 1.4s infinite ease-in-out both; }
-        .typing-dot:nth-child(1) { animation-delay: -0.32s; }
-        .typing-dot:nth-child(2) { animation-delay: -0.16s; }
-        @keyframes typing { 0%, 80%, 100% { transform: scale(0); } 40% { transform: scale(1); } }
-        
-        /* Выпадающее меню профиля */
-        .profile-menu {
-            opacity: 0; pointer-events: none; transform: translateY(10px); transition: all 0.2s;
-        }
-        .profile-menu.active {
-            opacity: 1; pointer-events: auto; transform: translateY(0);
+        .movie-separator::before, .movie-separator::after { content: ''; height: 1px; width: 30px; background: #52525b; }
+
+        .loading-bar { width: 4px; background: white; border-radius: 2px; animation: wave 1s ease-in-out infinite; }
+        .loading-bar:nth-child(1) { animation-delay: 0.0s; background: #60a5fa; }
+        .loading-bar:nth-child(2) { animation-delay: 0.1s; background: #818cf8; }
+        .loading-bar:nth-child(3) { animation-delay: 0.2s; background: #c084fc; }
+        .loading-bar:nth-child(4) { animation-delay: 0.3s; background: #f472b6; }
+
+        #sidebar { 
+            transition: width 0.3s cubic-bezier(0.4, 0, 0.2, 1), transform 0.3s ease; 
+            overflow: hidden; 
+            white-space: nowrap; 
+            flex-shrink: 0;
         }
 
+        .profile-menu { opacity: 0; pointer-events: none; transform: translateY(10px); transition: all 0.2s; }
+        .profile-menu.active { opacity: 1; pointer-events: auto; transform: translateY(0); }
         .dropdown-menu { opacity: 0; pointer-events: none; transform: scale(0.95); transition: all 0.1s; }
-        .group:hover .dropdown-menu, .dropdown-menu:hover { opacity: 1; pointer-events: auto; transform: scale(1); }
+        .dropdown-menu.active { opacity: 1; pointer-events: auto; transform: scale(1); }
 
-        #sidebar { transition: all 0.3s ease-in-out; overflow: hidden; white-space: nowrap; }
-        @media (min-width: 768px) { #sidebar.closed { width: 0; opacity: 0; } #sidebar.open { width: 16rem; opacity: 1; } }
-        @media (max-width: 767px) { #sidebar { position: absolute; height: 100%; z-index: 40; transform: translateX(-100%); } #sidebar.open { transform: translateX(0); } }
+        .input-container { transition: all 0.3s ease; }
+        .input-glow:focus-within {
+            box-shadow: 0 0 0 1px #27272a, 0 0 20px rgba(255, 255, 255, 0.03);
+            border-color: #52525b;
+        }
         
-        .modal { transition: opacity 0.2s ease-in-out; }
-        .modal.hidden { opacity: 0; pointer-events: none; }
-        .modal.flex { opacity: 1; pointer-events: auto; }
+        .incognito-glow {
+            border-color: #a855f7 !important;
+            box-shadow: 0 0 0 1px #a855f7, 0 0 25px rgba(168, 85, 247, 0.2) !important;
+        }
+
+        .prose p { margin-bottom: 0.75rem; color: #d4d4d8; line-height: 1.6; }
+        .prose strong { color: #fff; font-weight: 600; }
         
-        /* Анимация для кнопки инкогнито */
-        .incognito-active {
-            color: #c084fc; /* purple-400 */
-            text-shadow: 0 0 10px rgba(192, 132, 252, 0.5);
+        @media (min-width: 768px) { 
+            /* По умолчанию ширина 18rem (открыто), если нет класса closed */
+            #sidebar { width: 18rem; }
+            #sidebar.closed { width: 0; padding: 0; border: none; } 
+            #sidebar.open { width: 18rem; } 
+        }
+        @media (max-width: 767px) { 
+            #sidebar { position: absolute; height: 100%; z-index: 50; transform: translateX(-100%); width: 18rem; } 
+            #sidebar.open { transform: translateX(0); } 
         }
     </style>
 </head>
-<body class="h-screen flex overflow-hidden relative text-sm md:text-base">
+<body class="h-screen flex text-sm md:text-base selection:bg-zinc-800 selection:text-white">
 
-    <!-- МОДАЛЬНОЕ ОКНО (Auth) -->
-    <div id="authModal" class="modal hidden fixed inset-0 z-50 bg-black/80 items-center justify-center p-4 backdrop-blur-sm">
-        <div class="bg-slate-900 border border-slate-700 rounded-2xl w-full max-w-md p-6 shadow-2xl relative">
-            <button onclick="closeModal()" class="absolute top-4 right-4 text-slate-500 hover:text-white">✕</button>
+    <!-- AUTH MODAL -->
+    <div id="authModal" class="modal hidden fixed inset-0 z-[60] bg-black/70 items-center justify-center p-4 backdrop-blur-sm">
+        <div class="bg-surface border border-border rounded-2xl w-full max-w-sm p-8 shadow-2xl relative">
+            <button onclick="closeModal()" class="absolute top-4 right-4 text-zinc-500 hover:text-white">✕</button>
             
+            <!-- Login Form -->
             <div id="loginFormSection">
-                <h2 class="text-2xl font-bold text-white mb-6 text-center">Вход</h2>
-                <form onsubmit="handleLogin(event)" class="space-y-4">
-                    <input type="email" id="loginEmail" placeholder="Email" class="w-full bg-slate-800 border border-slate-700 rounded-lg p-3 text-white outline-none" required>
-                    <input type="password" id="loginPass" maxlength="72" placeholder="Пароль" class="w-full bg-slate-800 border border-slate-700 rounded-lg p-3 text-white outline-none" required>
-                    <div id="loginError" class="text-red-400 text-xs hidden"></div>
-                    <button type="submit" class="w-full bg-blue-600 hover:bg-blue-700 text-white font-bold py-3 rounded-lg">Войти</button>
+                <div class="text-center mb-6">
+                    <div class="w-12 h-12 bg-white rounded-full mx-auto mb-4 flex items-center justify-center">
+                         <i class="ph-fill ph-film-strip text-black text-2xl"></i>
+                    </div>
+                    <h2 class="text-xl font-semibold text-white">Вход</h2>
+                </div>
+                <form onsubmit="handleLogin(event)" class="space-y-3">
+                    <input type="email" id="loginEmail" placeholder="Email" class="w-full bg-zinc-900 border border-zinc-800 rounded-lg p-3 text-white outline-none focus:border-zinc-600" required>
+                    <input type="password" id="loginPass" maxlength="72" placeholder="Пароль" class="w-full bg-zinc-900 border border-zinc-800 rounded-lg p-3 text-white outline-none focus:border-zinc-600" required>
+                    <div id="loginError" class="text-red-400 text-xs hidden text-center"></div>
+                    <button type="submit" class="w-full bg-white hover:bg-zinc-200 text-black font-semibold py-3 rounded-lg mt-2 transition-colors">Войти</button>
                 </form>
-                <p class="mt-4 text-center text-slate-400 text-sm">Нет аккаунта? <button onclick="showRegister()" class="text-blue-400 hover:underline">Регистрация</button></p>
+                <p class="mt-6 text-center text-zinc-500 text-sm">Нет аккаунта? <button onclick="showRegister()" class="text-white hover:underline">Регистрация</button></p>
             </div>
 
-            <div id="regStep1" class="hidden">
-                <h2 class="text-2xl font-bold text-white mb-2 text-center">Регистрация</h2>
-                <form onsubmit="handleRegStep1(event)" class="space-y-4">
-                    <input type="email" id="regEmail" placeholder="Email" class="w-full bg-slate-800 border border-slate-700 rounded-lg p-3 text-white outline-none" required>
-                    <input type="password" id="regPass" maxlength="72" placeholder="Пароль (мин 8 символов)" class="w-full bg-slate-800 border border-slate-700 rounded-lg p-3 text-white outline-none" required minlength="8">
-                    <button type="submit" class="w-full bg-blue-600 hover:bg-blue-700 text-white font-bold py-3 rounded-lg">Далее</button>
+            <!-- Registration Form -->
+            <div id="registerFormSection" class="hidden">
+                <h2 class="text-xl font-semibold text-white mb-6 text-center">Регистрация</h2>
+                <form onsubmit="handleRegister(event)" class="space-y-3">
+                    <input type="text" id="regName" placeholder="Имя" class="w-full bg-zinc-900 border border-zinc-800 rounded-lg p-3 text-white outline-none focus:border-zinc-600" required>
+                    <input type="email" id="regEmail" placeholder="Email" class="w-full bg-zinc-900 border border-zinc-800 rounded-lg p-3 text-white outline-none focus:border-zinc-600" required>
+                    <input type="password" id="regPass" maxlength="72" placeholder="Пароль (мин 8 символов)" class="w-full bg-zinc-900 border border-zinc-800 rounded-lg p-3 text-white outline-none focus:border-zinc-600" required minlength="8">
+                    <div id="regError" class="text-red-400 text-xs hidden text-center"></div>
+                    <button type="submit" class="w-full bg-white hover:bg-zinc-200 text-black font-semibold py-3 rounded-lg mt-2">Создать аккаунт</button>
                 </form>
-                <p class="mt-4 text-center text-slate-400 text-sm">Есть аккаунт? <button onclick="showLogin()" class="text-blue-400 hover:underline">Войти</button></p>
-            </div>
-
-            <div id="regStep2" class="hidden">
-                <h2 class="text-2xl font-bold text-white mb-2 text-center">Как вас зовут?</h2>
-                <form onsubmit="handleRegStep2(event)" class="space-y-4">
-                    <input type="text" id="regName" placeholder="Ваше имя" class="w-full bg-slate-800 border border-slate-700 rounded-lg p-3 text-white outline-none" required>
-                    <div id="regError" class="text-red-400 text-xs hidden"></div>
-                    <button type="submit" class="w-full bg-green-600 hover:bg-green-700 text-white font-bold py-3 rounded-lg">Завершить</button>
-                </form>
-                <button onclick="showRegister()" class="mt-4 w-full text-slate-400 hover:text-white text-sm">Назад</button>
+                <p class="mt-6 text-center text-zinc-500 text-sm">Есть аккаунт? <button onclick="showLogin()" class="text-white hover:underline">Войти</button></p>
             </div>
         </div>
     </div>
 
     <!-- SIDEBAR -->
-    <aside id="sidebar" class="bg-slate-900 border-r border-slate-800 flex flex-col open w-64 shrink-0 relative">
-        <div class="p-4 flex justify-between items-center">
-            <button onclick="startNewChat()" class="flex-1 flex items-center gap-2 border border-slate-700 hover:bg-slate-800 text-slate-200 rounded-lg px-3 py-3 transition-colors text-sm font-medium">
-                <i class="ph ph-plus text-lg"></i>
-                Новый чат
+    <aside id="sidebar" class="flex flex-col border-r border-border h-full bg-surface z-40">
+        <div class="p-4 flex justify-between items-center h-16 min-h-[4rem]">
+            <div class="flex items-center gap-2 px-2">
+                <!-- LOGO G -->
+                <span class="text-3xl font-bold bg-clip-text text-transparent bg-gradient-to-r from-blue-400 to-purple-600">G</span>
+                <span class="font-semibold text-lg tracking-tight text-white">Gemini Films</span>
+            </div>
+            <button onclick="toggleSidebar()" class="md:hidden p-2 text-zinc-400 hover:text-white">✕</button>
+        </div>
+
+        <div class="px-4 mb-2">
+            <button onclick="startNewChat()" class="w-full flex items-center justify-between bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 text-zinc-200 rounded-xl px-4 py-3 transition-all group">
+                <span class="font-medium text-sm">Новый чат</span>
+                <i class="ph ph-plus text-zinc-500 group-hover:text-white transition-colors"></i>
             </button>
-            <button onclick="toggleSidebar()" class="md:hidden ml-2 p-2 text-slate-400">✕</button>
         </div>
         
-        <div class="flex-1 overflow-y-auto px-2 py-2 space-y-1" id="chatHistoryList">
-            <!-- Сюда грузятся чаты -->
+        <div class="px-6 py-2 mt-2">
+            <span class="text-xs font-semibold text-zinc-500 uppercase tracking-wider">История</span>
         </div>
 
-        <div class="p-4 border-t border-slate-800 relative">
-            <!-- КНОПКА ПРОФИЛЯ -->
-            <div id="profileSection" class="flex items-center gap-3 cursor-pointer p-2 rounded hover:bg-slate-800 transition-colors" onclick="toggleProfileMenu()">
-                <div class="w-8 h-8 rounded-full bg-gradient-to-br from-gray-600 to-gray-700 flex items-center justify-center shrink-0 text-white font-bold text-xs" id="avatarEl">?</div>
-                <div class="flex-1 min-w-0">
-                    <p id="userNameDisplay" class="text-sm font-medium text-slate-300 truncate">Войти</p>
-                </div>
-                <i class="ph ph-caret-up text-slate-500"></i>
-            </div>
+        <div class="flex-1 overflow-y-auto px-4 py-1 space-y-1" id="chatHistoryList">
+            <!-- Chat List Items -->
+        </div>
 
-            <!-- ВЫПАДАЮЩЕЕ МЕНЮ ПРОФИЛЯ -->
-            <div id="profileMenu" class="profile-menu absolute bottom-full left-4 right-4 mb-2 bg-slate-800 border border-slate-700 rounded-xl shadow-2xl p-2 z-50">
-                <div class="text-xs text-slate-500 px-3 py-2 uppercase font-bold tracking-wider">Аккаунт</div>
-                <button onclick="logout()" class="w-full flex items-center gap-2 px-3 py-2 text-red-400 hover:bg-slate-700 rounded-lg transition-colors text-sm">
-                    <i class="ph ph-sign-out"></i> Выйти
-                </button>
+        <div class="p-4 mt-auto">
+            <div class="border-t border-zinc-800 pt-4 relative">
+                <div id="profileSection" class="flex items-center gap-3 cursor-pointer p-2 rounded-xl hover:bg-zinc-800 transition-colors" onclick="toggleProfileMenu()">
+                    <div class="w-9 h-9 rounded-full bg-zinc-800 border border-zinc-700 flex items-center justify-center shrink-0 text-white font-bold text-xs" id="avatarEl">?</div>
+                    <div class="flex-1 min-w-0">
+                        <p id="userNameDisplay" class="text-sm font-medium text-zinc-200 truncate">Войти</p>
+                    </div>
+                    <i class="ph ph-caret-up text-zinc-500"></i>
+                </div>
+
+                <div id="profileMenu" class="profile-menu absolute bottom-full left-0 right-0 mb-2 bg-[#121214] border border-border rounded-xl shadow-2xl overflow-hidden z-50">
+                    <button onclick="logout()" class="w-full flex items-center gap-3 px-4 py-3 text-red-400 hover:bg-white/5 transition-colors text-sm text-left">
+                        <i class="ph ph-sign-out text-lg"></i>
+                        Выйти
+                    </button>
+                </div>
             </div>
         </div>
     </aside>
 
-    <!-- MAIN -->
-    <main class="flex-1 flex flex-col h-full relative bg-[#0f172a] min-w-0">
-        <div id="overlay" onclick="toggleSidebar()" class="absolute inset-0 bg-black/50 z-30 hidden md:hidden transition-opacity"></div>
+    <!-- MAIN CONTENT -->
+    <main class="flex-1 flex flex-col h-full relative min-w-0 bg-background">
+        <div id="overlay" onclick="toggleSidebar()" class="absolute inset-0 bg-black/80 z-30 hidden md:hidden transition-opacity backdrop-blur-sm"></div>
         
-        <header class="bg-slate-900/80 backdrop-blur border-b border-slate-800 p-4 flex items-center justify-between gap-4 z-20 h-16">
-            <div class="flex items-center gap-3">
-                <button onclick="toggleSidebar()" class="p-2 -ml-2 text-slate-400 hover:text-white hover:bg-slate-800 rounded-md">
+        <!-- HEADER -->
+        <header class="absolute top-0 left-0 right-0 p-4 flex items-center justify-between z-20 pointer-events-none">
+            <div class="pointer-events-auto">
+                <button onclick="toggleSidebar()" class="p-2 text-zinc-400 hover:text-white rounded-lg transition-colors bg-black/50 backdrop-blur-md border border-white/5" title="Меню">
                     <i class="ph ph-list text-xl"></i>
                 </button>
-                <h1 class="text-lg font-semibold text-transparent bg-clip-text bg-gradient-to-r from-blue-400 to-purple-500 cursor-default">Gemini Films</h1>
             </div>
 
-            <!-- КНОПКА ИНКОГНИТО (Человек в шляпе) -->
-            <!-- Скрыта по умолчанию (hidden), покажем JS-ом если юзер залогинен -->
-            <div id="incognitoWrapper" class="hidden">
-                <button id="incognitoBtn" onclick="toggleIncognito()" class="p-2 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition-all group relative" title="Режим инкогнито">
-                    <!-- Иконка Детектива (шляпа и очки) -->
-                    <i class="ph ph-detective text-2xl"></i>
+            <!-- Incognito Toggle -->
+            <div id="incognitoWrapper" class="hidden pointer-events-auto">
+                <button id="incognitoBtn" onclick="toggleIncognito()" class="flex items-center gap-2 px-3 py-1.5 rounded-full border border-transparent hover:border-zinc-700 hover:bg-zinc-900 transition-all text-zinc-500 hover:text-white bg-black/50 backdrop-blur-md" title="Режим инкогнито">
+                    <i class="ph ph-sunglasses text-xl"></i>
                 </button>
             </div>
         </header>
 
-        <div id="chatContainer" class="flex-1 overflow-y-auto p-4 space-y-6 scroll-smooth pb-32">
-            <div id="welcomeMessage" class="flex gap-4 max-w-3xl mx-auto animate-fade-in mt-10">
-                <div class="w-8 h-8 rounded-full bg-gradient-to-tr from-blue-500 to-purple-600 flex items-center justify-center flex-shrink-0"><span class="text-xs font-bold text-white">AI</span></div>
-                <div class="py-2 px-0 text-slate-200">
-                    <p class="text-lg font-medium mb-2">Привет! Я твой персональный кинокритик.</p>
-                    <p class="text-slate-400">Напиши, что хочешь посмотреть.</p>
+        <!-- CHAT AREA -->
+        <!-- overflow-x-hidden предотвращает горизонтальный скролл при анимациях fade-in -->
+        <div id="chatContainer" class="flex-1 overflow-y-auto overflow-x-hidden p-4 md:p-8 space-y-8 scroll-smooth pb-44">
+            <div id="welcomeMessage" class="flex flex-col items-center justify-center h-full max-w-2xl mx-auto animate-fade-in text-center mt-[-5vh]">
+                <div class="mb-6 relative group">
+                    <div class="absolute inset-0 bg-white/10 blur-2xl rounded-full opacity-50"></div>
+                    <i class="ph-fill ph-film-strip text-6xl text-white relative z-10"></i>
                 </div>
+                <h1 class="text-3xl md:text-4xl font-semibold text-white mb-3 tracking-tight">Что глянем?</h1>
+                <p class="text-zinc-500 text-lg max-w-md">Напиши, какой жанр или настроение тебя интересует.</p>
             </div>
         </div>
 
-        <div class="absolute bottom-0 left-0 w-full bg-gradient-to-t from-[#0f172a] via-[#0f172a] to-transparent pt-10 pb-6 px-4 z-10">
-            <div class="max-w-3xl mx-auto">
-                <form id="chatForm" class="relative flex items-end shadow-2xl rounded-xl bg-slate-800 border border-slate-700 focus-within:border-blue-500 transition-all">
-                    <textarea id="userInput" rows="1" placeholder="Напиши запрос..." class="w-full bg-transparent text-white p-4 pr-12 resize-none outline-none max-h-32 overflow-y-auto" oninput="this.style.height='';this.style.height=this.scrollHeight+'px'" onkeydown="if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();document.getElementById('submitBtn').click();}"></textarea>
-                    <button type="submit" id="submitBtn" class="absolute right-2 bottom-2 p-2 text-slate-400 hover:text-white hover:bg-blue-600 rounded-lg transition-colors disabled:opacity-50">
-                        <i class="ph ph-paper-plane-right text-lg"></i>
-                    </button>
+        <!-- INPUT AREA -->
+        <div class="absolute bottom-0 left-0 w-full bg-gradient-to-t from-background via-background to-transparent pt-12 pb-6 px-4 z-10">
+            <div class="max-w-3xl mx-auto flex flex-col items-center">
+                
+                <!-- Chat Form -->
+                <form id="chatForm" class="relative group input-container input-glow bg-surface border border-zinc-700 rounded-[2rem] transition-all shadow-2xl w-full">
+                    <textarea id="userInput" rows="1" placeholder="Найти фильм..." class="w-full bg-transparent text-white p-4 pl-6 pr-14 resize-none outline-none max-h-40 overflow-y-auto placeholder-zinc-500 align-middle min-h-[60px] leading-[1.6]" oninput="this.style.height='';this.style.height=this.scrollHeight+'px'" onkeydown="if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();document.getElementById('submitBtn').click();}"></textarea>
+                    
+                    <div class="absolute right-2 bottom-2.5 flex items-center">
+                        <button type="submit" id="submitBtn" class="w-10 h-10 rounded-full flex items-center justify-center transition-all bg-transparent text-zinc-400 hover:bg-white hover:text-black disabled:opacity-50 disabled:cursor-not-allowed">
+                            <i class="ph-bold ph-arrow-up text-lg"></i>
+                        </button>
+                    </div>
                 </form>
+
+                <!-- Disclaimers -->
+                <div id="defaultDisclaimer" class="text-center mt-3 text-xs text-zinc-600 transition-opacity duration-300">
+                    Gemini Films может ошибаться.
+                </div>
+
+                <div id="incognitoDisclaimer" class="hidden flex items-center gap-2 mt-3 text-xs text-purple-400 transition-opacity duration-300 animate-fade-in">
+                    <i class="ph-fill ph-sunglasses text-lg"></i>
+                    <span>Этот чат не будет отображаться в твоей истории.</span>
+                </div>
+
             </div>
         </div>
     </main>
 
     <script>
+        // Определяем переменные глобально
         let currentUser = JSON.parse(localStorage.getItem('gemini_user') || 'null');
         let activeChatId = null;
         let activeSessionId = Date.now();
-        let regDataTemp = {};
-        
         let isIncognito = false;
 
+        // Получаем элементы сразу (так как скрипт в конце body, они уже существуют)
         const chatContainer = document.getElementById('chatContainer');
         const welcomeMessage = document.getElementById('welcomeMessage');
         const chatHistoryList = document.getElementById('chatHistoryList');
@@ -192,11 +279,78 @@
         const profileMenu = document.getElementById('profileMenu');
         const incognitoWrapper = document.getElementById('incognitoWrapper');
         const incognitoBtn = document.getElementById('incognitoBtn');
+        const chatForm = document.getElementById('chatForm');
+        const defaultDisclaimer = document.getElementById('defaultDisclaimer');
+        const incognitoDisclaimer = document.getElementById('incognitoDisclaimer');
 
-        // === Init ===
-        updateProfileUI();
-        if (currentUser) {
-            loadHistory();
+        // === 1. МГНОВЕННАЯ ИНИЦИАЛИЗАЦИЯ САЙДБАРА ===
+        // Запускаем эту функцию прямо сейчас, не дожидаясь загрузки картинок и прочего
+        (function initSidebarState() {
+            const savedState = localStorage.getItem('gemini_sidebar_state');
+            const isMobile = window.innerWidth < 768;
+            
+            let shouldBeOpen = true; // По умолчанию для ПК - открыто
+
+            if (savedState !== null) {
+                // Если есть сохранение - слушаем его
+                shouldBeOpen = (savedState === 'open');
+            } else {
+                // Если сохранения нет: на мобиле закрыто, на ПК открыто
+                shouldBeOpen = !isMobile;
+            }
+
+            if (shouldBeOpen) {
+                sidebar.classList.add('open');
+                sidebar.classList.remove('closed');
+                if (isMobile) overlay.classList.remove('hidden');
+            } else {
+                sidebar.classList.add('closed');
+                sidebar.classList.remove('open');
+                overlay.classList.add('hidden');
+            }
+        })();
+
+        // === Остальная логика после загрузки DOM ===
+        document.addEventListener('DOMContentLoaded', () => {
+            updateProfileUI();
+            if (currentUser) {
+                loadHistory();
+            }
+            
+            document.addEventListener('click', (e) => {
+                const profileSection = document.getElementById('profileSection');
+                if (!profileSection.contains(e.target) && !profileMenu.contains(e.target)) {
+                    profileMenu.classList.remove('active');
+                }
+                
+                if(!e.target.closest('.history-menu-btn') && !e.target.closest('.dropdown-menu')) {
+                    document.querySelectorAll('.dropdown-menu').forEach(el => el.classList.remove('active'));
+                }
+            });
+        });
+
+        function toggleSidebar() { 
+            const isOpen = sidebar.classList.contains('open'); 
+            
+            if(isOpen){
+                sidebar.classList.remove('open');
+                sidebar.classList.add('closed');
+                overlay.classList.add('hidden');
+                localStorage.setItem('gemini_sidebar_state', 'closed');
+            } else {
+                sidebar.classList.remove('closed');
+                sidebar.classList.add('open');
+                if(window.innerWidth < 768) overlay.classList.remove('hidden');
+                localStorage.setItem('gemini_sidebar_state', 'open');
+            } 
+        }
+
+        function closeSidebarIfMobile() {
+            if(window.innerWidth < 768 && sidebar.classList.contains('open')) {
+                sidebar.classList.remove('open');
+                sidebar.classList.add('closed');
+                overlay.classList.add('hidden');
+            }
         }
 
         // === INCOGNITO LOGIC ===
@@ -205,14 +359,18 @@
             isIncognito = !isIncognito;
             
             if(isIncognito) {
-                incognitoBtn.classList.add('text-purple-400', 'bg-purple-400/10');
-                incognitoBtn.classList.remove('text-slate-400');
+                incognitoBtn.classList.add('text-purple-400', 'bg-purple-500/10');
+                incognitoBtn.classList.remove('text-zinc-500');
+                chatForm.classList.add('incognito-glow');
+                defaultDisclaimer.classList.add('hidden');
+                incognitoDisclaimer.classList.remove('hidden');
                 startNewChat(); 
-                const msg = createMessageBlock('ai');
-                msg.innerHTML = `<p class="text-purple-300 italic text-sm flex items-center gap-2"><i class="ph ph-detective"></i> Режим инкогнито включен. История не сохраняется.</p>`;
             } else {
-                incognitoBtn.classList.remove('text-purple-400', 'bg-purple-400/10');
-                incognitoBtn.classList.add('text-slate-400');
+                incognitoBtn.classList.remove('text-purple-400', 'bg-purple-500/10');
+                incognitoBtn.classList.add('text-zinc-500');
+                chatForm.classList.remove('incognito-glow');
+                defaultDisclaimer.classList.remove('hidden');
+                incognitoDisclaimer.classList.add('hidden');
                 startNewChat();
             }
         }
@@ -225,19 +383,23 @@
             if (currentUser) {
                 nameEl.textContent = currentUser.name;
                 avatarEl.textContent = currentUser.name[0].toUpperCase();
-                avatarEl.classList.remove('from-gray-600', 'to-gray-700');
-                avatarEl.classList.add('from-purple-500', 'to-blue-500');
+                avatarEl.classList.add('bg-white', 'text-black');
+                avatarEl.classList.remove('bg-zinc-800', 'text-white');
                 incognitoWrapper.classList.remove('hidden');
-                if (chatHistoryList.innerHTML.includes('Войдите')) chatHistoryList.innerHTML = ''; 
+                const authMsg = document.getElementById('authHistoryMsg');
+                if(authMsg) authMsg.remove();
             } else {
                 nameEl.textContent = "Войти";
                 avatarEl.textContent = "?";
-                avatarEl.classList.add('from-gray-600', 'to-gray-700');
-                avatarEl.classList.remove('from-purple-500', 'to-blue-500');
+                avatarEl.classList.remove('bg-white', 'text-black');
+                avatarEl.classList.add('bg-zinc-800', 'text-white');
                 incognitoWrapper.classList.add('hidden');
                 isIncognito = false; 
-                incognitoBtn.classList.remove('text-purple-400', 'bg-purple-400/10');
-                chatHistoryList.innerHTML = '<div class="text-center mt-4 text-slate-500 text-xs px-2">Войдите, чтобы сохранять историю</div>';
+                incognitoBtn.classList.remove('text-purple-400');
+                chatForm.classList.remove('incognito-glow');
+                defaultDisclaimer.classList.remove('hidden');
+                incognitoDisclaimer.classList.add('hidden');
+                chatHistoryList.innerHTML = '<div class="text-center mt-8 text-zinc-600 text-xs px-2" id="authHistoryMsg">Войдите, чтобы сохранять историю</div>';
             }
         }
 
@@ -245,13 +407,6 @@
             if (!currentUser) { openModal(); return; }
             profileMenu.classList.toggle('active');
         }
-        
-        document.addEventListener('click', (e) => {
-            const section = document.getElementById('profileSection');
-            if (!section.contains(e.target) && !profileMenu.contains(e.target)) {
-                profileMenu.classList.remove('active');
-            }
-        });
 
         function logout() {
             if(confirm("Выйти из аккаунта?")) {
@@ -263,18 +418,16 @@
             }
         }
 
-        // === AUTH ===
+        // === AUTH FUNCTIONS ===
         function openModal() { authModal.classList.remove('hidden'); authModal.classList.add('flex'); showLogin(); }
         function closeModal() { authModal.classList.add('hidden'); authModal.classList.remove('flex'); }
         function showLogin() {
             document.getElementById('loginFormSection').classList.remove('hidden');
-            document.getElementById('regStep1').classList.add('hidden');
-            document.getElementById('regStep2').classList.add('hidden');
+            document.getElementById('registerFormSection').classList.add('hidden');
         }
         function showRegister() {
             document.getElementById('loginFormSection').classList.add('hidden');
-            document.getElementById('regStep1').classList.remove('hidden');
-            document.getElementById('regStep2').classList.add('hidden');
+            document.getElementById('registerFormSection').classList.remove('hidden');
         }
 
         async function handleLogin(e) {
@@ -302,27 +455,26 @@
             }
         }
 
-        function handleRegStep1(e) {
+        async function handleRegister(e) {
             e.preventDefault();
-            regDataTemp.email = document.getElementById('regEmail').value;
-            regDataTemp.password = document.getElementById('regPass').value;
-            document.getElementById('regStep1').classList.add('hidden');
-            document.getElementById('regStep2').classList.remove('hidden');
-        }
+            const name = document.getElementById('regName').value;
+            const email = document.getElementById('regEmail').value;
+            const password = document.getElementById('regPass').value;
 
-        async function handleRegStep2(e) {
-            e.preventDefault();
-            regDataTemp.user_name = document.getElementById('regName').value;
             try {
                 const res = await fetch('http://127.0.0.1:8000/api/register', {
                     method: 'POST',
                     headers: {'Content-Type': 'application/json'},
-                    body: JSON.stringify(regDataTemp)
+                    body: JSON.stringify({
+                        user_name: name,
+                        email: email,
+                        password: password
+                    })
                 });
                 const data = await res.json();
                 if (!res.ok) throw new Error(data.detail);
 
-                currentUser = { id: data.user_id, name: regDataTemp.user_name };
+                currentUser = { id: data.user_id, name: name };
                 localStorage.setItem('gemini_user', JSON.stringify(currentUser));
                 closeModal();
                 updateProfileUI();
@@ -333,8 +485,7 @@
             }
         }
 
-        // === Chat History Logic ===
-
+        // === HISTORY & CHAT LOGIC ===
         async function loadHistory() {
             if (!currentUser) return;
             try {
@@ -342,45 +493,46 @@
                 const data = await res.json();
                 chatHistoryList.innerHTML = '';
                 if(data.chats.length === 0) {
-                    chatHistoryList.innerHTML = '<div class="text-center mt-4 text-slate-500 text-xs" id="emptyHistoryMsg">История пуста</div>';
+                    chatHistoryList.innerHTML = '<div class="text-center mt-4 text-zinc-600 text-xs" id="emptyHistoryMsg">Пусто</div>';
                 } else {
                     data.chats.forEach(chat => renderHistoryItem(chat, false));
                 }
             } catch (e) { console.error(e); }
         }
 
-        // Функция отрисовки элемента истории
         function renderHistoryItem(chat, shouldPrepend = true) {
-            if (chatHistoryList.innerHTML.includes('История пуста')) {
-                chatHistoryList.innerHTML = '';
-            }
+            const emptyMsg = document.getElementById('emptyHistoryMsg');
+            if (emptyMsg) emptyMsg.remove();
+            const authMsg = document.getElementById('authHistoryMsg');
+            if(authMsg) authMsg.remove();
 
             const div = document.createElement('div');
             div.id = `chat-item-${chat.id}`;
-            div.className = "history-item group relative w-full text-left rounded-md transition-colors hover:bg-slate-800 flex items-center mb-1 pr-1";
+            div.className = "history-item group relative w-full rounded-lg transition-all hover:bg-zinc-800/50 flex items-center pr-1 mb-1";
             
-            if (activeChatId === chat.id) div.classList.add('bg-slate-800');
+            if (activeChatId === chat.id) div.classList.add('bg-zinc-800');
 
             const btn = document.createElement('button');
-            // Здесь класс 'truncate' сам сделает троеточие, если текст не влезет
-            btn.className = "flex-1 px-3 py-2 text-sm text-slate-300 truncate flex items-center gap-2";
-            btn.innerHTML = `<i class="ph ph-chat-circle"></i> <span class="truncate">${chat.title}</span>`;
+            btn.className = "flex-1 px-3 py-2 text-sm text-zinc-400 group-hover:text-zinc-200 truncate text-left";
+            btn.textContent = chat.title;
             btn.onclick = () => loadChat(chat.id);
 
             const menuWrapper = document.createElement('div');
-            menuWrapper.className = "relative";
+            menuWrapper.className = "relative hidden group-hover:block";
             const menuBtn = document.createElement('button');
-            menuBtn.className = "p-1.5 text-slate-500 hover:text-white rounded opacity-0 group-hover:opacity-100 transition-opacity";
-            menuBtn.innerHTML = `<i class="ph ph-dots-three-vertical"></i>`;
+            menuBtn.className = "history-menu-btn p-1 text-zinc-500 hover:text-white rounded";
+            menuBtn.innerHTML = `<i class="ph-bold ph-dots-three"></i>`;
             
             const dropdown = document.createElement('div');
-            dropdown.className = "dropdown-menu absolute right-0 top-6 bg-slate-900 border border-slate-700 rounded shadow-xl z-50 p-1 hidden w-32";
-            dropdown.innerHTML = `<button class="text-red-400 hover:bg-slate-800 px-2 py-2 text-xs w-full text-left rounded flex items-center gap-2"><i class="ph ph-trash"></i> Удалить чат</button>`;
+            dropdown.className = "dropdown-menu absolute right-0 top-6 bg-[#18181b] border border-zinc-700 rounded-lg shadow-xl z-50 p-1 hidden w-32";
+            dropdown.innerHTML = `<button class="text-red-400 hover:bg-zinc-800 px-2 py-2 text-xs w-full text-left rounded flex items-center gap-2 transition-colors"><i class="ph ph-trash"></i> Удалить</button>`;
 
             menuBtn.onclick = (e) => {
                 e.stopPropagation();
+                document.querySelectorAll('.dropdown-menu').forEach(el => el.classList.remove('active'));
                 document.querySelectorAll('.dropdown-menu').forEach(el => el.classList.add('hidden'));
                 dropdown.classList.remove('hidden');
+                setTimeout(() => dropdown.classList.add('active'), 10);
             };
 
             dropdown.querySelector('button').onclick = async (e) => {
@@ -388,43 +540,33 @@
                 if(confirm('Удалить этот чат?')) {
                     await fetch(`http://127.0.0.1:8000/api/chat/${chat.id}?user_id=${currentUser.id}`, { method: 'DELETE' });
                     div.remove();
-                    
-                    if(chatHistoryList.children.length === 0) {
-                        chatHistoryList.innerHTML = '<div class="text-center mt-4 text-slate-500 text-xs" id="emptyHistoryMsg">История пуста</div>';
-                    }
-
+                    if(chatHistoryList.children.length === 0) chatHistoryList.innerHTML = '<div class="text-center mt-4 text-zinc-600 text-xs" id="emptyHistoryMsg">Пусто</div>';
                     if(activeChatId === chat.id) startNewChat();
                 }
             };
-            document.addEventListener('click', (e) => { if(!menuWrapper.contains(e.target)) dropdown.classList.add('hidden'); });
             
             div.appendChild(btn); 
             menuWrapper.appendChild(menuBtn); 
             menuWrapper.appendChild(dropdown); 
             div.appendChild(menuWrapper);
             
-            if (shouldPrepend) {
-                chatHistoryList.prepend(div);
-            } else {
-                chatHistoryList.appendChild(div);
-            }
+            if (shouldPrepend) chatHistoryList.prepend(div);
+            else chatHistoryList.appendChild(div);
         }
 
         async function loadChat(chatId) {
             if (!currentUser) return;
-            
             activeChatId = chatId;
             activeSessionId = Date.now(); 
 
-            document.querySelectorAll('.history-item').forEach(el => el.classList.remove('bg-slate-800'));
+            document.querySelectorAll('.history-item').forEach(el => el.classList.remove('bg-zinc-800'));
             const activeItem = document.getElementById(`chat-item-${chatId}`);
-            if (activeItem) activeItem.classList.add('bg-slate-800');
+            if (activeItem) activeItem.classList.add('bg-zinc-800');
 
             chatContainer.innerHTML = '';
             welcomeMessage.style.display = 'none';
             const loader = createLoadingBlock();
-            
-            if (window.innerWidth < 768) toggleSidebar();
+            closeSidebarIfMobile();
 
             try {
                 const res = await fetch(`http://127.0.0.1:8000/api/chat/${chatId}?user_id=${currentUser.id}`);
@@ -433,11 +575,10 @@
                 const data = await res.json();
                 loader.remove(); 
 
-                if (data.messages) {
+                if (data.messages && data.messages.length > 0) {
                     for (const msg of data.messages) {
                         const role = (msg.role === 'user') ? 'user' : 'ai';
                         const msgBlock = createMessageBlock(role);
-
                         if (role === 'user') {
                             msgBlock.textContent = msg.content;
                         } else {
@@ -450,17 +591,18 @@
                             }
                         }
                     }
+                } else {
+                     welcomeMessage.style.display = 'flex';
+                     chatContainer.appendChild(welcomeMessage);
                 }
                 chatContainer.scrollTop = chatContainer.scrollHeight;
-
             } catch (err) {
                 console.error(err);
                 loader.remove();
-                showError("Не удалось загрузить историю этого чата.");
+                showError("Не удалось загрузить историю.");
             }
         }
 
-        // === Send Logic ===
         document.getElementById('chatForm').addEventListener('submit', async (e) => {
             e.preventDefault();
             const btn = document.getElementById('submitBtn');
@@ -469,6 +611,8 @@
             if(!text || btn.disabled) return;
 
             const sessionId = activeSessionId;
+            const wasNewChat = activeChatId === null; 
+
             welcomeMessage.style.display = 'none';
             createMessageBlock('user').textContent = text;
             input.value = '';
@@ -495,20 +639,26 @@
                 loader.remove();
 
                 if(sessionId === activeSessionId) {
-                    if(data.response.error) showError(data.response.error);
-                    else {
-                        if(data.response.is_new && currentUser && !isIncognito) {
-                            activeChatId = data.response.chat_id;
-                            document.querySelectorAll('.history-item').forEach(el => el.classList.remove('bg-slate-800'));
-                            
-                            // === ИСПРАВЛЕНИЕ: ПЕРЕДАЕМ 'text' БЕЗ РУЧНОЙ ОБРЕЗКИ И ДОБАВЛЕНИЯ '...' ===
-                            // CSS (класс truncate) сделает это сам при необходимости
-                            renderHistoryItem({id: activeChatId, title: text}, true);
+                    const response = data.response || {};
+                    const serverChatId = response.chat_id;
+
+                    if (currentUser && !isIncognito && serverChatId) {
+                        if (wasNewChat || response.is_new) {
+                            activeChatId = serverChatId;
+                            document.querySelectorAll('.history-item').forEach(el => el.classList.remove('bg-zinc-800'));
+                            if (!document.getElementById(`chat-item-${serverChatId}`)) {
+                                renderHistoryItem({id: activeChatId, title: text}, true);
+                            }
                         }
-                        await renderJsonResponse(createMessageBlock('ai'), data.response, sessionId);
+                    }
+                    if(response.error) {
+                        showError(response.error);
+                    } else {
+                        await renderJsonResponse(createMessageBlock('ai'), response, sessionId);
                     }
                 }
             } catch(err) {
+                console.error(err);
                 loader.remove();
                 if(sessionId === activeSessionId) showError("Ошибка соединения с сервером.");
             } finally {
@@ -516,47 +666,96 @@
             }
         });
 
-        // === Helpers ===
+        // === RENDER HELPERS ===
         function createMessageBlock(role) {
             const div = document.createElement('div');
-            div.className = `flex gap-4 max-w-3xl mx-auto animate-fade-in ${role==='user'?'flex-row-reverse':''}`;
-            div.innerHTML = `<div class="w-8 h-8 rounded-full flex items-center justify-center shrink-0 ${role==='user'?'bg-slate-600':'bg-gradient-to-tr from-blue-500 to-purple-600'} text-white text-xs font-bold">${role==='user'?'👤':'AI'}</div>`;
+            div.className = `flex gap-4 max-w-3xl mx-auto animate-fade-in ${role==='user'?'justify-end':'justify-start'}`;
+            if(role === 'ai') {
+                div.innerHTML = `
+                <div class="w-8 h-8 rounded-full bg-zinc-800 flex items-center justify-center shrink-0 border border-zinc-700 shadow-sm mt-1">
+                    <span class="text-sm font-bold bg-clip-text text-transparent bg-gradient-to-r from-blue-400 to-purple-600">G</span>
+                </div>`;
+            }
             const content = document.createElement('div');
-            content.className = role==='user'?'p-4 shadow-md max-w-[85%] bg-blue-600 text-white rounded-2xl rounded-tr-none':'py-2 px-0 text-slate-200 w-full';
-            div.appendChild(content); chatContainer.appendChild(div); chatContainer.scrollTop=chatContainer.scrollHeight;
+            if(role === 'user') {
+                content.className = 'py-3 px-5 bg-[#27272a] text-white rounded-2xl rounded-tr-sm max-w-[85%] leading-relaxed shadow-sm border border-zinc-700';
+            } else {
+                content.className = 'py-2 px-0 text-zinc-200 w-full leading-relaxed min-w-0';
+            }
+            div.appendChild(content); 
+            chatContainer.appendChild(div); 
+            chatContainer.scrollTop=chatContainer.scrollHeight;
             return content;
         }
+
         function createLoadingBlock() {
             const div = document.createElement('div'); div.className="flex gap-4 max-w-3xl mx-auto animate-fade-in";
-            div.innerHTML=`<div class="w-8 h-8 rounded-full bg-gradient-to-tr from-blue-500 to-purple-600 flex items-center justify-center shrink-0 text-white text-xs font-bold">AI</div><div class="flex items-center h-8"><div class="flex gap-1"><div class="w-2 h-2 bg-slate-400 rounded-full typing-dot"></div><div class="w-2 h-2 bg-slate-400 rounded-full typing-dot"></div><div class="w-2 h-2 bg-slate-400 rounded-full typing-dot"></div></div></div>`;
+            div.innerHTML=`
+                <div class="w-8 h-8 rounded-full bg-zinc-800 flex items-center justify-center shrink-0 border border-zinc-700 shadow-sm mt-1">
+                    <span class="text-sm font-bold bg-clip-text text-transparent bg-gradient-to-r from-blue-400 to-purple-600">G</span>
+                </div>
+                <div class="flex items-center h-8 gap-1 ml-1">
+                    <div class="loading-bar h-4"></div>
+                    <div class="loading-bar h-6"></div>
+                    <div class="loading-bar h-4"></div>
+                    <div class="loading-bar h-3"></div>
+                </div>`;
             chatContainer.appendChild(div); chatContainer.scrollTop=chatContainer.scrollHeight; return div;
         }
+
         function showError(msg) {
             const div = createMessageBlock('ai');
-            div.innerHTML = `<div class="bg-red-500/10 border border-red-500/20 text-red-200 p-3 rounded-lg text-sm flex items-center gap-2"><i class="ph ph-warning"></i> ${msg}</div>`;
+            div.innerHTML = `<div class="bg-red-500/10 border border-red-500/20 text-red-200 p-4 rounded-xl text-sm flex items-center gap-3"><i class="ph-bold ph-warning text-lg"></i> ${msg}</div>`;
         }
+
         async function renderJsonResponse(container, data, sessionId, isInstant=false) {
             if(data.init_message) {
-                const p = document.createElement('div'); p.className='prose mb-4 text-slate-200 leading-7'; container.appendChild(p);
+                const p = document.createElement('div'); p.className='prose mb-4 text-zinc-300'; container.appendChild(p);
                 isInstant ? p.innerHTML=marked.parse(data.init_message) : await typeWriter(p, data.init_message, sessionId);
             }
             if(data.movies) {
-                for(const m of data.movies) {
+                for(let i = 0; i < data.movies.length; i++) {
+                    const m = data.movies[i];
                     if(sessionId && sessionId !== activeSessionId) return;
-                    const card = document.createElement('div'); card.className='movie-card show';
-                    card.innerHTML = `<div class="flex justify-between items-start"><a href="https://www.google.com/search?q=${encodeURIComponent(m.title+" смотреть")}" target="_blank" class="movie-title hover:underline">${m.title}</a>${m.rating?`<span class="movie-rating">${m.rating}</span>`:''}</div><div class="movie-info mt-1"><span>${m.year||''}</span><span class="mx-1 text-slate-500">•</span><span>${m.genre||''}</span>${m.sizon?`<span class="ml-2 text-xs bg-slate-700 px-2 rounded text-slate-300">${m.sizon}</span>`:''}</div><div class="movie-desc text-slate-300 text-sm mt-2">${m.description||''}</div>`;
-                    container.appendChild(card);
-                    if(!isInstant) { chatContainer.scrollTop=chatContainer.scrollHeight; await new Promise(r=>setTimeout(r,150)); }
+                    
+                    const movieBlock = document.createElement('div'); 
+                    movieBlock.className='mb-4 animate-fade-in';
+                    movieBlock.innerHTML = `
+                        <h3 class="text-lg font-bold text-white mb-1 leading-snug">
+                            <a href="https://www.google.com/search?q=${encodeURIComponent(m.title+" смотреть")}" target="_blank" class="movie-link flex items-center gap-2 w-fit">
+                                ${m.title}
+                                <i class="ph-bold ph-arrow-up-right text-xs opacity-50"></i>
+                            </a>
+                        </h3>
+                        <div class="flex flex-wrap gap-x-3 gap-y-1 text-sm text-zinc-400 mb-2 items-center">
+                             ${m.year ? `<span class="bg-zinc-800 px-1.5 rounded text-xs">${m.year}</span>` : ''}
+                             ${m.genre ? `<span>${m.genre}</span>` : ''}
+                             ${m.rating ? `<span class="text-zinc-600">•</span><span class="text-yellow-500 font-medium">${m.rating}</span>` : ''}
+                             ${m.sizon ? `<span class="bg-zinc-800 text-zinc-300 px-1.5 rounded text-xs ml-auto">${m.sizon}</span>` : ''}
+                        </div>
+                        <div class="text-zinc-300 leading-7">
+                            ${m.description||''}
+                        </div>
+                    `;
+                    container.appendChild(movieBlock);
+                    if(m.separator) {
+                        const sep = document.createElement('div');
+                        sep.className = 'movie-separator';
+                        sep.textContent = m.separator;
+                        container.appendChild(sep);
+                    }
+                    if(!isInstant) { chatContainer.scrollTop=chatContainer.scrollHeight; await new Promise(r=>setTimeout(r,50)); }
                 }
             }
             if(data.final_message) {
-                const p = document.createElement('div'); p.className='prose mt-4 text-slate-200 leading-7'; container.appendChild(p);
+                const p = document.createElement('div'); p.className='prose mt-4 text-zinc-300'; container.appendChild(p);
                 isInstant ? p.innerHTML=marked.parse(data.final_message) : await typeWriter(p, data.final_message, sessionId);
             }
         }
+
         function typeWriter(element, text, sessionId) {
             return new Promise(resolve => {
-                let i=0; const speed=5; const step=4;
+                let i=0; const speed=3; const step=2;
                 function type() {
                     if(sessionId && sessionId !== activeSessionId) return;
                     if(i<text.length) {
@@ -568,16 +767,16 @@
                 type();
             });
         }
+
         function startNewChat() {
             activeChatId = null;
             activeSessionId = Date.now();
             chatContainer.innerHTML = '';
             welcomeMessage.style.display = 'flex';
             chatContainer.appendChild(welcomeMessage);
-            document.querySelectorAll('.history-item').forEach(el => el.classList.remove('bg-slate-800'));
-            if(window.innerWidth < 768) toggleSidebar();
+            document.querySelectorAll('.history-item').forEach(el => el.classList.remove('bg-zinc-800'));
+            closeSidebarIfMobile();
         }
-        function toggleSidebar() { const isOpen=sidebar.classList.contains('open'); if(isOpen){sidebar.classList.remove('open');sidebar.classList.add('closed');overlay.classList.add('hidden');}else{sidebar.classList.remove('closed');sidebar.classList.add('open');if(window.innerWidth<768)overlay.classList.remove('hidden');} }
     </script>
 </body>
 </html>
