@@ -2,7 +2,7 @@
 <html lang="ru">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
     <title>Gemini Films</title>
     <!-- Tailwind -->
     <script src="https://cdn.tailwindcss.com"></script>
@@ -31,16 +31,12 @@
                     },
                     animation: {
                         'fade-in': 'fadeIn 0.3s ease-out forwards',
-                        'wave': 'wave 1.2s ease-in-out infinite',
+                        'pulse-slow': 'pulse 2s cubic-bezier(0.4, 0, 0.6, 1) infinite',
                     },
                     keyframes: {
                         fadeIn: {
                             '0%': { opacity: '0', transform: 'translateY(10px)' },
                             '100%': { opacity: '1', transform: 'translateY(0)' },
-                        },
-                        wave: {
-                            '0%, 100%': { height: '6px' },
-                            '50%': { height: '16px' },
                         }
                     }
                 }
@@ -71,11 +67,38 @@
         }
         .movie-separator::before, .movie-separator::after { content: ''; height: 1px; width: 30px; background: #52525b; }
 
-        .loading-bar { width: 4px; background: white; border-radius: 2px; animation: wave 1s ease-in-out infinite; }
-        .loading-bar:nth-child(1) { animation-delay: 0.0s; background: #60a5fa; }
-        .loading-bar:nth-child(2) { animation-delay: 0.1s; background: #818cf8; }
-        .loading-bar:nth-child(3) { animation-delay: 0.2s; background: #c084fc; }
-        .loading-bar:nth-child(4) { animation-delay: 0.3s; background: #f472b6; }
+        /* Новая анимация "Думает" (точки) */
+        .typing-dot {
+            width: 6px;
+            height: 6px;
+            background-color: #a1a1aa;
+            border-radius: 50%;
+            animation: typingBounce 1.4s infinite ease-in-out both;
+        }
+        .typing-dot:nth-child(1) { animation-delay: -0.32s; }
+        .typing-dot:nth-child(2) { animation-delay: -0.16s; }
+        
+        @keyframes typingBounce {
+            0%, 80%, 100% { transform: scale(0); opacity: 0.5; }
+            40% { transform: scale(1); opacity: 1; }
+        }
+
+        /* ИСПРАВЛЕНИЕ СКРОЛЛА: 
+           Используем ::after для создания гарантированного пустого пространства в конце списка.
+           Это работает надежнее, чем padding-bottom в некоторых браузерах.
+        */
+        #chatContainer::after {
+            content: '';
+            display: none; /* Скрываем отступ по умолчанию */
+            height: 200px;
+            width: 100%;
+            flex-shrink: 0;
+        }
+
+        /* Показываем отступ только когда добавлен класс active-chat */
+        #chatContainer.active-chat::after {
+            display: block;
+        }
 
         #sidebar { 
             transition: width 0.3s cubic-bezier(0.4, 0, 0.2, 1), transform 0.3s ease; 
@@ -86,7 +109,7 @@
 
         .profile-menu { opacity: 0; pointer-events: none; transform: translateY(10px); transition: all 0.2s; }
         .profile-menu.active { opacity: 1; pointer-events: auto; transform: translateY(0); }
-        .dropdown-menu { opacity: 0; pointer-events: none; transform: scale(0.95); transition: all 0.1s; }
+        .dropdown-menu { opacity: 0; pointer-events: none; transform: scale(0.95); transition: all 0.1s; transform-origin: top right; }
         .dropdown-menu.active { opacity: 1; pointer-events: auto; transform: scale(1); }
 
         .input-container { transition: all 0.3s ease; }
@@ -104,7 +127,6 @@
         .prose strong { color: #fff; font-weight: 600; }
         
         @media (min-width: 768px) { 
-            /* По умолчанию ширина 18rem (открыто), если нет класса closed */
             #sidebar { width: 18rem; }
             #sidebar.closed { width: 0; padding: 0; border: none; } 
             #sidebar.open { width: 18rem; } 
@@ -115,7 +137,8 @@
         }
     </style>
 </head>
-<body class="h-screen flex text-sm md:text-base selection:bg-zinc-800 selection:text-white">
+<!-- ИСПРАВЛЕНИЕ: h-[100dvh] для корректной высоты на мобильных с адресной строкой -->
+<body class="h-[100dvh] flex text-sm md:text-base selection:bg-zinc-800 selection:text-white">
 
     <!-- AUTH MODAL -->
     <div id="authModal" class="modal hidden fixed inset-0 z-[60] bg-black/70 items-center justify-center p-4 backdrop-blur-sm">
@@ -150,6 +173,28 @@
                     <button type="submit" class="w-full bg-white hover:bg-zinc-200 text-black font-semibold py-3 rounded-lg mt-2">Создать аккаунт</button>
                 </form>
                 <p class="mt-6 text-center text-zinc-500 text-sm">Есть аккаунт? <button onclick="showLogin()" class="text-white hover:underline">Войти</button></p>
+            </div>
+        </div>
+    </div>
+
+    <!-- DELETE CONFIRMATION MODAL -->
+    <div id="deleteModal" class="modal hidden fixed inset-0 z-[70] bg-black/80 items-center justify-center p-4 backdrop-blur-sm transition-opacity opacity-0" style="transition: opacity 0.2s ease;">
+        <div class="bg-surface border border-border rounded-2xl w-full max-w-sm p-6 shadow-2xl transform scale-95 transition-transform duration-200" id="deleteModalContent">
+            <div class="text-center mb-6">
+                <div class="w-12 h-12 bg-red-500/10 rounded-full mx-auto mb-4 flex items-center justify-center">
+                     <i class="ph-fill ph-trash text-red-500 text-2xl"></i>
+                </div>
+                <h2 class="text-xl font-semibold text-white mb-2">Удалить чат?</h2>
+                <p class="text-zinc-500 text-sm">Это действие нельзя отменить. История переписки будет стерта навсегда.</p>
+            </div>
+            
+            <div class="flex gap-3">
+                <button onclick="closeDeleteModal()" class="flex-1 py-3 px-4 rounded-xl font-medium text-zinc-300 hover:text-white hover:bg-zinc-800 transition-colors border border-transparent hover:border-zinc-700">
+                    Отмена
+                </button>
+                <button onclick="handleDeleteConfirm()" class="flex-1 py-3 px-4 rounded-xl font-medium text-red-400 bg-red-500/10 hover:bg-red-500 hover:text-white transition-all border border-transparent">
+                    Удалить
+                </button>
             </div>
         </div>
     </div>
@@ -221,8 +266,8 @@
         </header>
 
         <!-- CHAT AREA -->
-        <!-- overflow-x-hidden предотвращает горизонтальный скролл при анимациях fade-in -->
-        <div id="chatContainer" class="flex-1 overflow-y-auto overflow-x-hidden p-4 md:p-8 space-y-8 scroll-smooth pb-44">
+        <!-- Убрал pb-72, так как теперь отступ создает ::after в CSS -->
+        <div id="chatContainer" class="flex-1 overflow-y-auto overflow-x-hidden p-4 md:p-8 space-y-8 scroll-smooth">
             <div id="welcomeMessage" class="flex flex-col items-center justify-center h-full max-w-2xl mx-auto animate-fade-in text-center mt-[-5vh]">
                 <div class="mb-6 relative group">
                     <div class="absolute inset-0 bg-white/10 blur-2xl rounded-full opacity-50"></div>
@@ -268,6 +313,10 @@
         let activeChatId = null;
         let activeSessionId = Date.now();
         let isIncognito = false;
+        let chatToDeleteId = null;
+        let chatToDeleteElement = null;
+        const deleteModal = document.getElementById('deleteModal');
+        const deleteModalContent = document.getElementById('deleteModalContent');
 
         // Получаем элементы сразу (так как скрипт в конце body, они уже существуют)
         const chatContainer = document.getElementById('chatContainer');
@@ -284,7 +333,6 @@
         const incognitoDisclaimer = document.getElementById('incognitoDisclaimer');
 
         // === 1. МГНОВЕННАЯ ИНИЦИАЛИЗАЦИЯ САЙДБАРА ===
-        // Запускаем эту функцию прямо сейчас, не дожидаясь загрузки картинок и прочего
         (function initSidebarState() {
             const savedState = localStorage.getItem('gemini_sidebar_state');
             const isMobile = window.innerWidth < 768;
@@ -292,10 +340,8 @@
             let shouldBeOpen = true; // По умолчанию для ПК - открыто
 
             if (savedState !== null) {
-                // Если есть сохранение - слушаем его
                 shouldBeOpen = (savedState === 'open');
             } else {
-                // Если сохранения нет: на мобиле закрыто, на ПК открыто
                 shouldBeOpen = !isMobile;
             }
 
@@ -527,6 +573,16 @@
             dropdown.className = "dropdown-menu absolute right-0 top-6 bg-[#18181b] border border-zinc-700 rounded-lg shadow-xl z-50 p-1 hidden w-32";
             dropdown.innerHTML = `<button class="text-red-400 hover:bg-zinc-800 px-2 py-2 text-xs w-full text-left rounded flex items-center gap-2 transition-colors"><i class="ph ph-trash"></i> Удалить</button>`;
 
+            // ИСПРАВЛЕНИЕ: Автоматически скрываем меню, когда мышь уходит с элемента истории
+            div.onmouseleave = () => {
+                dropdown.classList.remove('active');
+                setTimeout(() => {
+                    if (!dropdown.classList.contains('active')) {
+                        dropdown.classList.add('hidden');
+                    }
+                }, 100);
+            };
+
             menuBtn.onclick = (e) => {
                 e.stopPropagation();
                 document.querySelectorAll('.dropdown-menu').forEach(el => el.classList.remove('active'));
@@ -535,14 +591,14 @@
                 setTimeout(() => dropdown.classList.add('active'), 10);
             };
 
-            dropdown.querySelector('button').onclick = async (e) => {
+            dropdown.querySelector('button').onclick = (e) => {
                 e.stopPropagation();
-                if(confirm('Удалить этот чат?')) {
-                    await fetch(`http://127.0.0.1:8000/api/chat/${chat.id}?user_id=${currentUser.id}`, { method: 'DELETE' });
-                    div.remove();
-                    if(chatHistoryList.children.length === 0) chatHistoryList.innerHTML = '<div class="text-center mt-4 text-zinc-600 text-xs" id="emptyHistoryMsg">Пусто</div>';
-                    if(activeChatId === chat.id) startNewChat();
-                }
+                // Скрываем выпадающее меню
+                dropdown.classList.remove('active');
+                dropdown.classList.add('hidden');
+                
+                // Открываем наше красивое окно
+                openDeleteModal(chat.id, div);
             };
             
             div.appendChild(btn); 
@@ -595,11 +651,74 @@
                      welcomeMessage.style.display = 'flex';
                      chatContainer.appendChild(welcomeMessage);
                 }
-                chatContainer.scrollTop = chatContainer.scrollHeight;
+                setTimeout(() => { chatContainer.scrollTop = chatContainer.scrollHeight; }, 100);
             } catch (err) {
                 console.error(err);
                 loader.remove();
                 showError("Не удалось загрузить историю.");
+            }
+        }
+
+        // === ЛОГИКА МОДАЛЬНОГО ОКНА УДАЛЕНИЯ ===
+        function openDeleteModal(chatId, element) {
+            chatToDeleteId = chatId;
+            chatToDeleteElement = element;
+            
+            deleteModal.classList.remove('hidden');
+            deleteModal.classList.add('flex');
+            
+            // Небольшая задержка для плавного появления (анимация через CSS)
+            requestAnimationFrame(() => {
+                deleteModal.classList.remove('opacity-0');
+                deleteModalContent.classList.remove('scale-95');
+                deleteModalContent.classList.add('scale-100');
+            });
+        }
+
+        function closeDeleteModal() {
+            // Анимация исчезновения
+            deleteModal.classList.add('opacity-0');
+            deleteModalContent.classList.remove('scale-100');
+            deleteModalContent.classList.add('scale-95');
+            
+            setTimeout(() => {
+                deleteModal.classList.add('hidden');
+                deleteModal.classList.remove('flex');
+                chatToDeleteId = null;
+                chatToDeleteElement = null;
+            }, 200); // Ждем окончания CSS перехода
+        }
+
+        async function handleDeleteConfirm() {
+            if (!chatToDeleteId || !currentUser) return;
+            
+            const originalBtnContent = document.querySelector('#deleteModal button.text-red-400').innerHTML;
+            // Показываем загрузку на кнопке
+            document.querySelector('#deleteModal button.text-red-400').innerHTML = '<i class="ph ph-spinner animate-spin"></i>';
+
+            try {
+                await fetch(`http://127.0.0.1:8000/api/chat/${chatToDeleteId}?user_id=${currentUser.id}`, { method: 'DELETE' });
+                
+                // Удаляем элемент из DOM
+                if (chatToDeleteElement) chatToDeleteElement.remove();
+                
+                // Если удалили активный чат — сбрасываем интерфейс
+                if (activeChatId === chatToDeleteId) startNewChat();
+                
+                // Если список пуст
+                if (chatHistoryList.children.length === 0) {
+                    chatHistoryList.innerHTML = '<div class="text-center mt-4 text-zinc-600 text-xs" id="emptyHistoryMsg">Пусто</div>';
+                }
+
+                closeDeleteModal();
+            } catch (e) {
+                alert("Ошибка удаления");
+                console.error(e);
+            } finally {
+                // Возвращаем текст кнопке (на случай если окно откроют снова)
+                setTimeout(() => {
+                    document.querySelector('#deleteModal button.text-red-400').innerHTML = originalBtnContent;
+                }, 200);
             }
         }
 
@@ -618,6 +737,8 @@
             input.value = '';
             input.style.height = 'auto';
             btn.disabled = true;
+            
+            // Запуск новой анимации
             const loader = createLoadingBlock();
 
             try {
@@ -668,12 +789,14 @@
 
         // === RENDER HELPERS ===
         function createMessageBlock(role) {
+            chatContainer.classList.add('active-chat');
             const div = document.createElement('div');
             div.className = `flex gap-4 max-w-3xl mx-auto animate-fade-in ${role==='user'?'justify-end':'justify-start'}`;
             if(role === 'ai') {
+                // ИСПРАВЛЕНИЕ: Новый, красивый аватар
                 div.innerHTML = `
-                <div class="w-8 h-8 rounded-full bg-zinc-800 flex items-center justify-center shrink-0 border border-zinc-700 shadow-sm mt-1">
-                    <span class="text-sm font-bold bg-clip-text text-transparent bg-gradient-to-r from-blue-400 to-purple-600">G</span>
+                <div class="w-8 h-8 rounded-full bg-gradient-to-tr from-blue-600 to-purple-600 flex items-center justify-center shrink-0 shadow-lg mt-1 border border-white/10">
+                    <i class="ph-fill ph-sparkle text-white text-sm"></i>
                 </div>`;
             }
             const content = document.createElement('div');
@@ -684,28 +807,35 @@
             }
             div.appendChild(content); 
             chatContainer.appendChild(div); 
-            chatContainer.scrollTop=chatContainer.scrollHeight;
+            // Небольшая задержка перед скроллом, чтобы элемент успел отрендериться
+            setTimeout(() => { chatContainer.scrollTop=chatContainer.scrollHeight; }, 10);
             return content;
         }
 
         function createLoadingBlock() {
             const div = document.createElement('div'); div.className="flex gap-4 max-w-3xl mx-auto animate-fade-in";
+            // ИСПРАВЛЕНИЕ: Новая анимация "думает"
             div.innerHTML=`
-                <div class="w-8 h-8 rounded-full bg-zinc-800 flex items-center justify-center shrink-0 border border-zinc-700 shadow-sm mt-1">
-                    <span class="text-sm font-bold bg-clip-text text-transparent bg-gradient-to-r from-blue-400 to-purple-600">G</span>
+                <div class="w-8 h-8 rounded-full bg-gradient-to-tr from-blue-600 to-purple-600 flex items-center justify-center shrink-0 shadow-lg mt-1 border border-white/10">
+                    <i class="ph-fill ph-sparkle text-white text-sm"></i>
                 </div>
-                <div class="flex items-center h-8 gap-1 ml-1">
-                    <div class="loading-bar h-4"></div>
-                    <div class="loading-bar h-6"></div>
-                    <div class="loading-bar h-4"></div>
-                    <div class="loading-bar h-3"></div>
+                <div class="flex items-center gap-3 ml-1 py-2">
+                    <div class="flex gap-1">
+                        <div class="typing-dot"></div>
+                        <div class="typing-dot"></div>
+                        <div class="typing-dot"></div>
+                    </div>
+                    <span class="text-zinc-500 text-xs animate-pulse">Думает...</span>
                 </div>`;
-            chatContainer.appendChild(div); chatContainer.scrollTop=chatContainer.scrollHeight; return div;
+            chatContainer.appendChild(div); 
+            setTimeout(() => { chatContainer.scrollTop=chatContainer.scrollHeight; }, 10);
+            return div;
         }
 
         function showError(msg) {
             const div = createMessageBlock('ai');
             div.innerHTML = `<div class="bg-red-500/10 border border-red-500/20 text-red-200 p-4 rounded-xl text-sm flex items-center gap-3"><i class="ph-bold ph-warning text-lg"></i> ${msg}</div>`;
+            setTimeout(() => { chatContainer.scrollTop=chatContainer.scrollHeight; }, 10);
         }
 
         async function renderJsonResponse(container, data, sessionId, isInstant=false) {
@@ -772,6 +902,7 @@
             activeChatId = null;
             activeSessionId = Date.now();
             chatContainer.innerHTML = '';
+            chatContainer.classList.remove('active-chat'); 
             welcomeMessage.style.display = 'flex';
             chatContainer.appendChild(welcomeMessage);
             document.querySelectorAll('.history-item').forEach(el => el.classList.remove('bg-zinc-800'));
