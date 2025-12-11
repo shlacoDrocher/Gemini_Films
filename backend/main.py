@@ -8,7 +8,6 @@ import os
 from typing import Optional
 import logging
 
-# === Импорты ===
 from database.init_db import init, close
 from database.models import User
 from database.database import registration_user, verify_password 
@@ -21,7 +20,6 @@ logging.basicConfig(
 )
 logger = logging.getLogger(__name__)
 
-# === Жизненный цикл (Запуск/Остановка БД) ===
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     await init()
@@ -32,7 +30,6 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(version="2.0.0", lifespan=lifespan)
 
-# === CORS ===
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"], 
@@ -41,7 +38,6 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-# === Схемы данных ===
 class RegisterModel(BaseModel):
     email: str
     user_name: str
@@ -57,19 +53,15 @@ class UserQuery(BaseModel):
     query: str
     incognito: bool = False
 
-# === Глобальный обработчик ошибок ===
 @app.exception_handler(Exception)
 async def global_exception_handler(request: Request, exc: Exception):
-    # Логируем полную ошибку с Traceback (для админа)
     logger.error(f"Критическая ошибка: {exc}", exc_info=True)
     
-    # Пользователю отдаем красивый JSON
     return JSONResponse(
         status_code=500,
         content={"detail": "Внутренняя ошибка сервера. Мы уже разбираемся."},
     )
 
-# === Статика ===
 @app.get("/")
 async def serve_frontend():
     file_path = os.path.join(os.path.dirname(__file__), "..", "frontend", "index.html")
@@ -80,14 +72,12 @@ async def serve_frontend():
         return FileResponse(file_path)
     return {"error": "Ошибка сайта. Сайт не найден."}
 
-# === API: Аутентификация ===
 
 @app.post("/api/register")
 async def register(data: RegisterModel):
     if not data.user_name:
         raise HTTPException(400, "Имя пользователя обязательно")
     
-    # Проверка пароля
     if len(data.password) > 72:
         raise HTTPException(400, "Пароль слишком длинный")
     if len(data.password) < 8:
@@ -103,7 +93,7 @@ async def register(data: RegisterModel):
 
 @app.post("/api/login")
 async def login(data: LoginModel):
-    if len(data.password) > 72: # Оптимизация
+    if len(data.password) > 72: 
         raise HTTPException(400, detail="Неверный email или пароль")
 
     user = await User.get_or_none(email=data.email)
@@ -118,7 +108,7 @@ async def login(data: LoginModel):
     logger.info(f"Пользователь вошел: {user.email}")
     return {"user_id": str(user.id), "user_name": user.user_name}
 
-# === API: Чат ===
+
 
 @app.post("/api/recommend")
 async def recommend(req: UserQuery):

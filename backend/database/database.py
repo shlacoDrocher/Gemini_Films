@@ -6,16 +6,12 @@ import re
 
 email_pattern = r"^[a-zA-Z0-9_.+-]+@[a-zA-Z0-9-]+\.[a-zA-Z0-9-.]+$"
 
-# Настройка хеширования
 pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
-
-# --- Работа с пользователем ---
 
 async def verify_password(plain_password: str, hashed_password: str) -> bool:
     return pwd_context.verify(plain_password, hashed_password)
 
 async def registration_user(email: str, user_name: str, password: str) -> str:
-    # 1. Проверка формата Email
     if not re.match(email_pattern, email):
          raise ValueError("Некорректный формат Email")
     
@@ -24,9 +20,8 @@ async def registration_user(email: str, user_name: str, password: str) -> str:
     if len(user_name) > 30:
         raise ValueError("Имя слишком длинное")
     
-    # (Опционально) Проверка на запрещенные символы
-    # if not re.match(r"^[a-zA-Z0-9_]+$", user_name):
-    #    raise ValueError("Имя может содержать только буквы, цифры и _")
+    if not re.match(r"^[a-zA-Z0-9_]+$", user_name):
+       raise ValueError("Имя может содержать только буквы, цифры и _")
 
     if len(password) < 8:
         raise ValueError("Пароль слишком короткий")

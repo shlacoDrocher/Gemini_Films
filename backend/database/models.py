@@ -32,5 +32,4 @@ class Messages(Model):
 
     class Meta:
         table = "messages"
-        # Индекс для ускорения выборки истории
         indexes = [("chat_id", "created_at")]

@@ -88,12 +88,10 @@ system_instruction_template = """
 
 async def get_movie_recommendation(user_query: str, user_profile: str = "") -> dict:
     try:
-        # 1. Обновляем даты (чтобы скрипт знал, какой сегодня день, даже если работает месяц без перезагрузки)
         current_year = datetime.datetime.now().year
         today_date = datetime.date.today()
         start_year = current_year - 3
         
-        # 2. Подставляем даты в инструкцию
         system_instruction = system_instruction_template.format(
             current_year=current_year,
             today_date=today_date,
@@ -203,7 +201,6 @@ async def process_user_message(user_id: str, chat_id: str, message: str, incogni
     if not chat_id:
         title = message
         if incognito:
-            # Генерируем уникальный временный ID
             chat_id = f"incognito_{uuid.uuid4()}"
         else:
             chat_id = await db.create_chat(user_id, title)
@@ -214,14 +211,11 @@ async def process_user_message(user_id: str, chat_id: str, message: str, incogni
     if "error" in ai_response:
         return {**ai_response, "chat_id": chat_id} 
     
-    # Сохраняем сообщение пользователя (пропустится в инкогнито)
     await db.add_message_to_chat(user_id, chat_id, "user", message, incognito)  
     
     ai_response_str = json.dumps(ai_response, ensure_ascii=False)
-    # Сохраняем ответ AI (пропустится в инкогнито)
     total_msgs = await db.add_message_to_chat(user_id, chat_id, "model", ai_response_str, incognito)  
 
-    # Обновляем память только если НЕ инкогнито
     if not incognito and total_msgs > 0 and total_msgs % 2 == 0:
         new_mem = await update_user_memory(current_memory, message, ai_response)
         if new_mem != current_memory:
