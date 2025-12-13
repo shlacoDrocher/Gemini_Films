@@ -131,6 +131,9 @@ async def recommend(req: UserQuery):
 
 @app.get("/api/chats/{user_id}")
 async def get_chats(user_id: str):
+    if not await User.exists(id=user_id):
+        raise HTTPException(status_code=404, detail="User not found")
+        
     chats = await db.get_user_chats(user_id)
     return {"chats": chats}
 
