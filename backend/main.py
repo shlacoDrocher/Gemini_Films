@@ -7,6 +7,7 @@ from contextlib import asynccontextmanager
 import os
 from typing import Optional
 import logging
+from logging.handlers import RotatingFileHandler
 
 from database.init_db import init, close
 from database.models import User
@@ -14,9 +15,23 @@ from database.database import registration_user, verify_password
 import database.database as db
 from gemini_servise import process_user_message
 
+log_folder = "logs"
+if not os.path.exists(log_folder):
+    os.makedirs(log_folder, exist_ok=True)
+
 logging.basicConfig(
     level=logging.INFO,
-    format="%(asctime)s - %(name)s - %(levelname)s - %(message)s"
+    format="%(asctime)s - %(name)s - %(levelname)s - %(message)s",
+    handlers=[
+        RotatingFileHandler(
+                os.path.join(log_folder, "app.log"), 
+                mode='a', 
+                maxBytes=10*1024*1024,
+                backupCount=2,          
+                encoding='utf-8'
+            ),
+            logging.StreamHandler()
+        ]
 )
 logger = logging.getLogger(__name__)
 

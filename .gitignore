@@ -27,3 +27,8 @@ env/
 
 # Windows (мусорные файлы системы)
 Thumbs.db
+
+# Логи
+logs/
+*.log
+.log

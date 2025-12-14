@@ -11,7 +11,26 @@ import datetime
 import database.database as db
 import uuid
 import logging
+from logging.handlers import RotatingFileHandler
 
+log_folder = "logs"
+if not os.path.exists(log_folder):
+    os.makedirs(log_folder, exist_ok=True)
+
+logging.basicConfig(
+    level=logging.INFO,
+    format="%(asctime)s - %(name)s - %(levelname)s - %(message)s",
+    handlers=[
+        RotatingFileHandler(
+                os.path.join(log_folder, "app.log"), 
+                mode='a', 
+                maxBytes=10*1024*1024, 
+                backupCount=2,        
+                encoding='utf-8'
+            ),
+            logging.StreamHandler()
+        ]
+)
 logger = logging.getLogger(__name__)
 
 load_dotenv()
@@ -203,34 +222,27 @@ async def process_user_message(user_id: str, chat_id: str, message: str, incogni
     is_new_chat = False
     if not chat_id:
         title = message
-        # Генерация ID чата
         if incognito:
             chat_id = f"incognito_{uuid.uuid4()}"
         else:
             chat_id = await db.create_chat(user_id, title)
         is_new_chat = True
 
-    # 1. Сначала получаем основной ответ (Пользователь ждет только это)
-    # Это все еще займет время из-за Google Search, но мы уберем ожидание второго этапа
     ai_response = await get_movie_recommendation(message, current_memory)
     
     if "error" in ai_response:
         return {**ai_response, "chat_id": chat_id} 
 
-    # 2. Сохраняем сообщения в БД (это быстро, можно оставить await, но лучше тоже распараллелить)
     await db.add_message_to_chat(user_id, chat_id, "user", message, incognito)  
     
     ai_response_str = json.dumps(ai_response, ensure_ascii=False)
     total_msgs = await db.add_message_to_chat(user_id, chat_id, "model", ai_response_str, incognito)  
 
-    # 3. ФОНОВАЯ ЗАДАЧА: Обновление памяти
-    # Мы НЕ используем await здесь для результата, мы просто запускаем задачу
     if not incognito and total_msgs > 0 and total_msgs % 2 == 0:
         asyncio.create_task(run_background_memory_update(
             user_id, chat_id, current_memory, message, ai_response, incognito
         ))
 
-    # 4. Мгновенный возврат ответа
     return {**ai_response, "chat_id": chat_id, "is_new": is_new_chat}
 
 # Вспомогательная функция для фона
