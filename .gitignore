@@ -1,0 +1,29 @@
+# Python
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+
+# Виртуальное окружение (Virtual Environment)
+venv/
+env/
+.venv/
+
+# Переменные окружения (Секреты!)
+.env
+
+# VS Code (Настройки редактора)
+.vscode/
+
+# Pytest (Кэш тестов - то, о чем ты просил)
+.pytest_cache/
+
+# Базы данных (если SQLite)
+*.sqlite3
+*.db
+
+# macOS (мусорные файлы системы)
+.DS_Store
+
+# Windows (мусорные файлы системы)
+Thumbs.db

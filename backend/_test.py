@@ -5,6 +5,7 @@ import pytest
 import asyncio
 from unittest.mock import MagicMock, AsyncMock, patch
 
+# --- MOCK SETUP START ---
 mock_genai_pkg = MagicMock()
 mock_client_instance = MagicMock()
 mock_client_instance.aio = MagicMock()
@@ -42,51 +43,48 @@ sys.modules["database.models"] = mock_db_models
 
 os.environ["GOOGLE_API_KEY"] = "TEST_FAKE_KEY"
 sys.modules["dotenv"] = MagicMock()
+
 import gemini_servise
 import importlib
 importlib.reload(gemini_servise)
 
 @pytest.fixture
-def valid_json_response():
-    """Возвращает готовый JSON-ответ, имитирующий нейросеть"""
-    return json.dumps({
-        "init_message": "Привет! Лови подборку 🎬",
-        "movies": [
-            {
-                "title": "1. 🎬 Тестовый Фильм",
-                "year": "📅 Год выхода: 2023",
-                "genre": "🎭 Жанр: тест",
-                "rating": "⭐️ Рейтинг: 10.0",
-                "sizon": "🎞️ Сезонов: -",
-                "description": "📖 Описание теста...",
-                "separator": "-----"
-            }
-        ],
-        "final_message": "Пока! 🔥"
-    }, ensure_ascii=False)
+def valid_text_response():
+    """Возвращает текстовый Markdown ответ, имитирующий нейросеть"""
+    return """
+    Привет! Лови подборку 🎬
+    
+    ### 1. 🎬 Тестовый Фильм
+    📅 **Год:** 2023
+    ⭐️ **Рейтинг:** 10.0
+    📖 **Описание:** Описание теста...
+    
+    -----
+    Пока! 🔥
+    """
 
 @pytest.mark.asyncio
-async def test_get_movie_recommendation_success(valid_json_response):
+async def test_get_movie_recommendation_success(valid_text_response):
     """
-    Тест: gemini_servise получает ответ и парсит его.
-    Лимиты API здесь НЕ ВАЖНЫ, так как мы подменяем ответ Google.
+    Тест: gemini_servise получает текстовый ответ.
     """
     mock_response = MagicMock()
-    mock_response.text = f"```json\n{valid_json_response}\n```"
+    mock_response.text = valid_text_response
     
     gemini_servise.client.aio.models.generate_content.return_value = mock_response
 
     result = await gemini_servise.get_movie_recommendation("Хочу фильм")
 
     assert "error" not in result
-    assert result["movies"][0]["title"] == "1. 🎬 Тестовый Фильм"
+    assert "text" in result
+    assert "1. 🎬 Тестовый Фильм" in result["text"]
 
 @pytest.mark.asyncio
-async def test_process_user_message_new_chat(valid_json_response):
+async def test_process_user_message_new_chat(valid_text_response):
     """Тест: Создание чата (логика process_user_message в gemini_servise)"""
     
     with patch('gemini_servise.get_movie_recommendation', new_callable=AsyncMock) as mock_get_rec:
-        mock_get_rec.return_value = json.loads(valid_json_response)
+        mock_get_rec.return_value = {"text": valid_text_response}
         
         gemini_servise.db.create_chat.reset_mock()
         gemini_servise.db.add_message_to_chat.reset_mock()
@@ -101,11 +99,11 @@ async def test_process_user_message_new_chat(valid_json_response):
         gemini_servise.db.create_chat.assert_called_once()
 
 @pytest.mark.asyncio
-async def test_process_user_message_incognito(valid_json_response):
+async def test_process_user_message_incognito(valid_text_response):
     """Тест: Инкогнито (без записи в БД)"""
     
     with patch('gemini_servise.get_movie_recommendation', new_callable=AsyncMock) as mock_get_rec:
-        mock_get_rec.return_value = json.loads(valid_json_response)
+        mock_get_rec.return_value = {"text": valid_text_response}
         
         gemini_servise.db.create_chat = AsyncMock()
         gemini_servise.db.update_user_memory = AsyncMock()
@@ -117,13 +115,13 @@ async def test_process_user_message_incognito(valid_json_response):
         assert "incognito" in result["chat_id"]
 
 @pytest.mark.asyncio
-async def test_memory_update_trigger(valid_json_response):
+async def test_memory_update_trigger(valid_text_response):
     """Тест: Обновление памяти (каждое 2-е сообщение)"""
     
     with patch('gemini_servise.get_movie_recommendation', new_callable=AsyncMock) as mock_get_rec, \
          patch('gemini_servise.update_user_memory', new_callable=AsyncMock) as mock_ai_mem:
         
-        mock_get_rec.return_value = json.loads(valid_json_response)
+        mock_get_rec.return_value = {"text": valid_text_response}
         mock_ai_mem.return_value = "Новая память"
         
         gemini_servise.db.add_message_to_chat = AsyncMock(return_value=2)
@@ -131,6 +129,8 @@ async def test_memory_update_trigger(valid_json_response):
         gemini_servise.db.get_user_memory = AsyncMock(return_value="")
         
         await gemini_servise.process_user_message("user_1", "chat_id", "msg")
+
+        await asyncio.sleep(0.1)
         
         mock_ai_mem.assert_called_once()
         gemini_servise.db.update_user_memory.assert_called_once_with(
