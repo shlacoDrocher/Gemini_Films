@@ -204,7 +204,7 @@
         async function handleLogin(e) {
             e.preventDefault();
             try {
-                const res = await fetch('http://127.0.0.1:8000/api/login', {
+                const res = await fetch('/api/login', {
                     method: 'POST', headers: {'Content-Type': 'application/json'},
                     body: JSON.stringify({
                         email: document.getElementById('loginEmail').value,
@@ -225,7 +225,7 @@
         async function handleRegister(e) {
             e.preventDefault();
             try {
-                const res = await fetch('http://127.0.0.1:8000/api/register', {
+                const res = await fetch('/api/register', {
                     method: 'POST', headers: {'Content-Type': 'application/json'},
                     body: JSON.stringify({
                         user_name: document.getElementById('regName').value,
@@ -311,7 +311,7 @@
         async function handleDeleteConfirm() {
             if (!chatToDeleteId || !currentUser) return;
             try {
-                await fetch(`http://127.0.0.1:8000/api/chat/${chatToDeleteId}?user_id=${currentUser.id}`, { method: 'DELETE' });
+                await fetch(`/api/chat/${chatToDeleteId}?user_id=${currentUser.id}`, { method: 'DELETE' });
                 if (chatToDeleteElement) chatToDeleteElement.remove();
                 if (activeChatId === chatToDeleteId) startNewChat();
                 if (chatHistoryList.children.length === 0) chatHistoryList.innerHTML = '<div class="text-center mt-4 text-zinc-600 text-xs">Пусто</div>';
@@ -336,7 +336,7 @@
             closeSidebarIfMobile();
 
             try {
-                const res = await fetch(`http://127.0.0.1:8000/api/chat/${chatId}?user_id=${currentUser.id}`);
+                const res = await fetch(`/api/chat/${chatId}?user_id=${currentUser.id}`);
                 const data = await res.json();
                 loader.remove(); 
 
@@ -397,7 +397,7 @@
                 const reqIncognito = isIncognito || !currentUser; 
                 const uid = (currentUser && !isIncognito) ? currentUser.id : null;
 
-                const res = await fetch('http://127.0.0.1:8000/api/recommend', {
+                const res = await fetch('/api/recommend', {
                     method: 'POST', headers: {'Content-Type': 'application/json'},
                     body: JSON.stringify({ 
                         query: text, user_id: uid, 
