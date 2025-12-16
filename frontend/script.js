@@ -500,7 +500,9 @@
 
         function typeWriter(element, text, sessionId) {
             return new Promise(resolve => {
-                let i = 0; const speed = 5; const step = 5; 
+                let i = 0; 
+                const speed = 5; 
+                const step = 5; 
                 function type() {
                     if(sessionId && sessionId !== activeSessionId) return;
                     if(i < text.length) {

@@ -87,6 +87,26 @@ async def serve_frontend():
         return FileResponse(file_path)
     return {"error": "Ошибка сайта. Сайт не найден."}
 
+@app.get("/script.js")
+async def serve_js():
+    file_path = os.path.join(os.path.dirname(__file__), "..", "frontend", "script.js")
+    if not os.path.exists(file_path):
+        file_path = os.path.join(os.path.dirname(__file__), "script.js")
+
+    if os.path.exists(file_path):
+        return FileResponse(file_path, media_type="application/javascript")
+    return JSONResponse(status_code=404, content={"error": "Ошибка сайта. Скрипт не найден."})
+
+@app.get("/css/style.css")
+async def serve_css():
+    file_path = os.path.join(os.path.dirname(__file__), "..", "frontend", "css", "style.css")
+    if not os.path.exists(file_path):
+        file_path = os.path.join(os.path.dirname(__file__), "css", "style.css")
+
+    if os.path.exists(file_path):
+        return FileResponse(file_path, media_type="text/css")
+    return JSONResponse(status_code=404, content={"error": "CSS файл не найден"})
+
 
 @app.post("/api/register")
 async def register(data: RegisterModel):
