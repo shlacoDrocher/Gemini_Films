@@ -415,9 +415,17 @@
                         if (wasNewChat || response.is_new) {
                             activeChatId = response.chat_id;
                             document.querySelectorAll('.history-item').forEach(el => el.classList.remove('bg-zinc-800'));
+                            
                             if (!document.getElementById(`chat-item-${activeChatId}`)) {
+                                // === ИСПРАВЛЕНИЕ 1: Жесткая очистка "Пусто" ===
+                                // Проверяем, есть ли элементы с классом text-center (это заглушки "Пусто" или "Войдите")
+                                const placeholders = chatHistoryList.querySelectorAll('.text-center');
+                                if (placeholders.length > 0) {
+                                    chatHistoryList.innerHTML = ''; // Полностью очищаем список перед добавлением первого чата
+                                }
+                                // ================================================
+
                                 renderHistoryItem({id: activeChatId, title: text});
-                                // Вызываем рендер заново чтобы подсветить
                                 const newItem = document.getElementById(`chat-item-${activeChatId}`);
                                 if(newItem) newItem.classList.add('bg-zinc-800');
                             }
@@ -499,21 +507,46 @@
         }
 
         function typeWriter(element, text, sessionId) {
+            // === ВАЖНО: Отключаем плавный скролл на время печати, чтобы убрать "залипание" ===
+            chatContainer.classList.remove('scroll-smooth');
+            
             return new Promise(resolve => {
                 let i = 0; 
                 const speed = 5; 
                 const step = 5; 
+                
                 function type() {
-                    if(sessionId && sessionId !== activeSessionId) return;
+                    if(sessionId && sessionId !== activeSessionId) {
+                        chatContainer.classList.add('scroll-smooth'); // Возвращаем плавность при отмене
+                        return;
+                    }
+
+                    // 1. Сначала проверяем, где находится пользователь (ДО обновления текста)
+                    // Если расстояние до низа меньше 100px, считаем, что он следит за ответом
+                    const isAtBottom = (chatContainer.scrollHeight - chatContainer.scrollTop - chatContainer.clientHeight) < 100;
+
                     if(i < text.length) {
                         element.innerHTML = marked.parse(text.substring(0, i + step));
-                        applyMessageStyles(element); // Применяем стили к каждому кадру анимации
+                        applyMessageStyles(element); 
                         i += step; 
-                        chatContainer.scrollTop = chatContainer.scrollHeight; 
+                        
+                        // 2. Если пользователь был внизу, подтягиваем скролл.
+                        // Если он ушел наверх, скролл НЕ трогаем.
+                        if (isAtBottom) {
+                            chatContainer.scrollTop = chatContainer.scrollHeight; 
+                        }
+
                         setTimeout(type, speed);
                     } else { 
                         element.innerHTML = marked.parse(text);
                         applyMessageStyles(element);
+                        
+                        // 3. Возвращаем плавный скролл после завершения
+                        chatContainer.classList.add('scroll-smooth');
+                        
+                        if (isAtBottom) {
+                            chatContainer.scrollTop = chatContainer.scrollHeight;
+                        }
                         resolve(); 
                     }
                 }
