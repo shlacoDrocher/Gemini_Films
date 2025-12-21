@@ -5,6 +5,7 @@ from pydantic import BaseModel
 import uvicorn
 from contextlib import asynccontextmanager
 import os
+import asyncio
 from typing import Optional
 import logging
 from logging.handlers import RotatingFileHandler
@@ -13,11 +14,14 @@ from database.init_db import init, close
 from database.models import User
 from database.database import registration_user, verify_password 
 import database.database as db
-from gemini_servise import process_user_message
+from gemini_servise import process_user_message, memory_worker
 
 log_folder = "logs"
 if not os.path.exists(log_folder):
     os.makedirs(log_folder, exist_ok=True)
+
+logging.getLogger("watchfiles").setLevel(logging.WARNING)
+logging.getLogger("uvicorn.access").setLevel(logging.WARNING)
 
 logging.basicConfig(
     level=logging.INFO,
@@ -39,6 +43,8 @@ logger = logging.getLogger(__name__)
 async def lifespan(app: FastAPI):
     await init()
     logger.info("База данных подключена")
+    asyncio.create_task(memory_worker())
+    logger.info("Фоновый процесс обновления памяти запущен")
     yield
     await close()
     logger.info("База данных отключена")

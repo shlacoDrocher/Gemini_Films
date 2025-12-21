@@ -17,6 +17,9 @@ log_folder = "logs"
 if not os.path.exists(log_folder):
     os.makedirs(log_folder, exist_ok=True)
 
+logging.getLogger("watchfiles").setLevel(logging.WARNING)
+logging.getLogger("uvicorn.access").setLevel(logging.WARNING)
+
 logging.basicConfig(
     level=logging.INFO,
     format="%(asctime)s - %(name)s - %(levelname)s - %(message)s",
@@ -34,6 +37,8 @@ logging.basicConfig(
 logger = logging.getLogger(__name__)
 
 load_dotenv()
+
+memory_update_queue = asyncio.Queue()
 
 
 api_key = os.getenv('GOOGLE_API_KEY')
@@ -135,6 +140,7 @@ async def get_movie_recommendation(user_query: str, user_profile: str = "") -> d
         enhanced_query = (
             f"Сегодня {today_date}. Найди фильмы по запросу: '{user_query}'. "
             f"Для КАЖДОГО найденного фильма найди точный рейтинг на Кинопоиск и IMDb. "
+            f"Если пользователь не указал конкретные даты, которые его интересуют, сначала предложи ему несколько новых фильмов/аниме/мультиков/сериалов, которые вышли в {current_year}. После этого предлогаешь другие тайтлы."
             f"Если фильм вышел, рейтинг обязан быть."
         )
 
@@ -149,7 +155,7 @@ async def get_movie_recommendation(user_query: str, user_profile: str = "") -> d
                     # response_schema=MovieList
                 ),
             ),
-            timeout=90.0
+            timeout=150.0
         )
         
         return {"text": response.text}
@@ -218,6 +224,38 @@ async def update_user_memory(current_short_memory: str, last_user_msg: str, last
         logger.error(f"Ошибка обновления памяти: {e}")
         return current_short_memory
     
+async def memory_worker():
+    """Фоновый процесс: берет задачи из очереди и выполняет их с задержкой"""
+    logger.info("Worker обновления памяти ЗАПУЩЕН")
+    while True:
+        try:
+            # Ждем задачу из очереди
+            task_data = await memory_update_queue.get()
+
+            # === ГЛАВНОЕ: ЗАДЕРЖКА ===
+            # Ждем 6 секунд перед тем, как взять следующую задачу.
+            # Это гарантирует, что частота запросов на обновление памяти не превысит 10 в минуту.
+            logger.info(f"Получена задача. Ожидание 6 секунд перед выполнением...")
+            await asyncio.sleep(10)
+            
+            # Распаковываем данные
+            user_id, chat_id, current_memory, message, ai_response, incognito = task_data
+            
+            # Логика обновления (бывшая run_background_memory_update)
+            try:
+                new_mem = await update_user_memory(current_memory, message, ai_response)
+                if new_mem != current_memory:
+                    await db.update_user_memory(user_id, chat_id, new_mem, incognito)
+                    logger.info(f"Память ОБНОВЛЕНА для {user_id}. Было символов: {len(current_memory)}, Стало: {len(new_mem)}")
+            except Exception as inner_e:
+                logger.error(f"Ошибка внутри логики обновления памяти: {inner_e}") 
+
+        except Exception as e:
+            logger.error(f"Критическая ошибка в memory_worker: {e}")
+        finally:
+            # Сообщаем очереди, что задача обработана (даже если с ошибкой)
+            memory_update_queue.task_done()
+    
 async def process_user_message(user_id: str, chat_id: str, message: str, incognito: bool = False):
     
     current_memory = ""
@@ -237,27 +275,23 @@ async def process_user_message(user_id: str, chat_id: str, message: str, incogni
     ai_response = await get_movie_recommendation(message, current_memory)
     
     if "error" in ai_response:
+        # Если это был новый чат и произошла ошибка — удаляем его, чтобы не плодить пустые чаты
+        if is_new_chat and not incognito:
+            await db.delete_chat(user_id, chat_id)
+            # Возвращаем chat_id: None, чтобы фронтенд понял, что чат не создан
+            return {**ai_response, "chat_id": None} 
+            
         return {**ai_response, "chat_id": chat_id} 
 
     await db.add_message_to_chat(user_id, chat_id, "user", message, incognito)  
     
     ai_response_str = json.dumps(ai_response, ensure_ascii=False)
-    total_msgs = await db.add_message_to_chat(user_id, chat_id, "model", ai_response_str, incognito)  
+    await db.add_message_to_chat(user_id, chat_id, "model", ai_response_str, incognito)  
 
-    if not incognito and total_msgs > 0 and total_msgs % 2 == 0:
-        asyncio.create_task(run_background_memory_update(
+    if not incognito:
+        await memory_update_queue.put((
             user_id, chat_id, current_memory, message, ai_response, incognito
         ))
+        logger.info(f"Задача добавлена в очередь. В очереди задач: {memory_update_queue.qsize()}")
 
     return {**ai_response, "chat_id": chat_id, "is_new": is_new_chat}
-
-# Вспомогательная функция для фона
-async def run_background_memory_update(user_id, chat_id, current_memory, message, ai_response, incognito):
-    """Эта функция работает в фоне и не тормозит ответ пользователю"""
-    try:
-        new_mem = await update_user_memory(current_memory, message, ai_response)
-        if new_mem != current_memory:
-            await db.update_user_memory(user_id, chat_id, new_mem, incognito)
-            logger.info(f"Память обновлена в фоне для {user_id}")
-    except Exception as e:
-        logger.error(f"Ошибка в фоновом обновлении памяти: {e}")

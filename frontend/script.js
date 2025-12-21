@@ -369,7 +369,8 @@
                     }
                     setTimeout(() => chatContainer.scrollTop = chatContainer.scrollHeight, 100);
                 } else {
-                     startNewChat();
+                    chatContainer.innerHTML = '';
+                    chatContainer.innerHTML = '<div class="text-center mt-10 text-zinc-600 text-sm">История чата пуста. Напишите первое сообщение.</div>';
                 }
             } catch (err) {
                 loader.remove();
