@@ -185,21 +185,6 @@ async def get_movie_recommendation(user_query: str, user_profile: str = "") -> d
         )
         
         return {"text": response.text}
-        # match = re.search(r"```(?:json)?\s*(.*?)```", result_text, re.DOTALL | re.IGNORECASE)
-        # cleaned_text = match.group(1).strip() if match else result_text.strip()
-        
-        # try:
-        #     result_dict = json.loads(cleaned_text)
-        # except json.JSONDecodeError:
-        #      logger.error(f"Ошибка JSON от нейросети: {result_text}")
-        #      return {"error": "Ошибка обработки данных от AI. Попробуйте еще раз."}
-        
-        # movie_data = MovieList.model_validate(result_dict)
-        # return movie_data.model_dump()
-
-    # except ValidationError as e:
-    #     logger.error(f"Ошибка валидации Pydantic: {e}")
-    #     return {"error": "Ошибка структуры данных."}
         
     except asyncio.TimeoutError:
         logger.warning("Таймаут запроса к Gemini")
