@@ -1,5 +1,6 @@
 from google import genai
 from google.genai import types
+from google.genai.types import HarmCategory, HarmBlockThreshold
 from google.genai.errors import ClientError
 from dotenv import load_dotenv
 import os
@@ -160,7 +161,24 @@ async def get_movie_recommendation(user_query: str, user_profile: str = "") -> d
                     system_instruction=final_instruction,
                     temperature=0.7, 
                     tools=[types.Tool(google_search=types.GoogleSearch())],
-                    # response_schema=MovieList
+                    safety_settings=[
+                        types.SafetySetting(
+                            category=HarmCategory.HARM_CATEGORY_HATE_SPEECH,
+                            threshold=HarmBlockThreshold.BLOCK_NONE,
+                        ),
+                        types.SafetySetting(
+                            category=HarmCategory.HARM_CATEGORY_HARASSMENT,
+                            threshold=HarmBlockThreshold.BLOCK_NONE,
+                        ),
+                        types.SafetySetting(
+                            category=HarmCategory.HARM_CATEGORY_SEXUALLY_EXPLICIT,
+                            threshold=HarmBlockThreshold.BLOCK_NONE,
+                        ),
+                        types.SafetySetting(
+                            category=HarmCategory.HARM_CATEGORY_DANGEROUS_CONTENT,
+                            threshold=HarmBlockThreshold.BLOCK_NONE,
+                        ),
+                    ]
                 ),
             ),
             timeout=150.0
