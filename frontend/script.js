@@ -1,9 +1,14 @@
+
         let currentUser = JSON.parse(localStorage.getItem('gemini_user') || 'null');
         let activeChatId = null;
         let activeSessionId = Date.now();
         let isIncognito = false;
         let chatToDeleteId = null;
         let chatToDeleteElement = null;
+        
+        // Переменная для отслеживания чата, в котором идет генерация
+        // Это фиксит баг, когда надпись "думает" пропадала при переключении чатов
+        let pendingChatId = null; 
 
         marked.setOptions({ breaks: true, gfm: true });
 
@@ -22,6 +27,99 @@
         const logoutModal = document.getElementById('logoutModal');
         const logoutModalContent = document.getElementById('logoutModalContent');
 
+        // === 0. CANVAS ANIMATION (STARS & COMETS) ===
+        const canvas = document.getElementById('starfield');
+        const ctx = canvas.getContext('2d');
+        let stars = [];
+        let comets = [];
+        let width, height;
+
+        function initCanvas() {
+            resizeCanvas();
+            window.addEventListener('resize', resizeCanvas);
+            createStars();
+            animate();
+        }
+
+        function resizeCanvas() {
+            width = window.innerWidth;
+            height = window.innerHeight;
+            canvas.width = width;
+            canvas.height = height;
+        }
+
+        function createStars() {
+            stars = [];
+            const starCount = Math.floor((width * height) / 4000); // Плотность звезд
+            for (let i = 0; i < starCount; i++) {
+                stars.push({
+                    x: Math.random() * width,
+                    y: Math.random() * height,
+                    radius: Math.random() * 1.5,
+                    alpha: Math.random(),
+                    speed: Math.random() * 0.05
+                });
+            }
+        }
+
+        function createComet() {
+            comets.push({
+                x: Math.random() * width,
+                y: 0,
+                length: Math.random() * 80 + 20,
+                speed: Math.random() * 4 + 2,
+                angle: Math.PI / 4 + (Math.random() * 0.2 - 0.1), // Падает примерно под 45 град
+                opacity: 0
+            });
+        }
+
+        function animate() {
+            ctx.clearRect(0, 0, width, height);
+
+            // Stars
+            ctx.fillStyle = '#ffffff';
+            stars.forEach(star => {
+                ctx.globalAlpha = Math.abs(Math.sin(Date.now() * 0.001 * star.speed + star.x)) * 0.8 + 0.2;
+                ctx.beginPath();
+                ctx.arc(star.x, star.y, star.radius, 0, Math.PI * 2);
+                ctx.fill();
+            });
+
+            // Comets
+            if (Math.random() < 0.008) createComet(); // Шанс появления кометы
+            
+            for (let i = comets.length - 1; i >= 0; i--) {
+                let c = comets[i];
+                c.x += Math.cos(c.angle) * c.speed;
+                c.y += Math.sin(c.angle) * c.speed;
+                
+                // Fade in/out logic
+                if (c.y < 100) c.opacity += 0.02;
+                else if (c.y > height / 2) c.opacity -= 0.01;
+                
+                if (c.opacity <= 0 || c.x > width || c.y > height) {
+                    comets.splice(i, 1);
+                    continue;
+                }
+
+                const endX = c.x - Math.cos(c.angle) * c.length;
+                const endY = c.y - Math.sin(c.angle) * c.length;
+
+                const gradient = ctx.createLinearGradient(c.x, c.y, endX, endY);
+                gradient.addColorStop(0, `rgba(255, 255, 255, ${c.opacity})`);
+                gradient.addColorStop(1, `rgba(255, 255, 255, 0)`);
+
+                ctx.strokeStyle = gradient;
+                ctx.lineWidth = 1.5;
+                ctx.beginPath();
+                ctx.moveTo(c.x, c.y);
+                ctx.lineTo(endX, endY);
+                ctx.stroke();
+            }
+
+            requestAnimationFrame(animate);
+        }
+
         // === 1. ФУНКЦИИ ФОРМАТИРОВАНИЯ И СТИЛИЗАЦИИ ===
         
         function formatAndLinkText(text) {
@@ -35,40 +133,27 @@
                 .replace(/([^\n])\s*(📖)/g, '$1\n$2') // Описание
                 .replace(/(\n|^)(\d+\.\s+🎬)/g, '\n$2'); // Отступ перед названием
 
-            // 2. Превращаем "🎬 Название" в кликабельную Markdown-ссылку
-            // Регулярка находит значок 🎬 и текст после него до конца строки
+            // 2. Превращаем "🎬 Название" в красивый чип (кнопку)
             formatted = formatted.replace(
                 /(🎬)\s*([^\n]+)/g, 
                 (match, icon, title) => {
                     const searchUrl = `https://www.google.com/search?q=${encodeURIComponent(title + " смотреть")}`;
-                    return `${icon} [${title.trim()}](${searchUrl})`;
+                    // Используем класс movie-link-chip из CSS
+                    return `<a href="${searchUrl}" target="_blank" class="movie-link-chip"><i class="ph-fill ph-play-circle"></i> ${title.trim()}</a>`;
                 }
             );
 
             return formatted;
         }
 
-        // Эта функция применяет CSS классы к HTML элементу после того, как marked обработал текст
         function applyMessageStyles(element) {
-            // Ссылки открываем в новом окне и красим
-            element.querySelectorAll('a').forEach(a => {
-                a.setAttribute('target', '_blank');
-                // Доп стили уже в CSS (.prose a), но можно добавить классы тут если нужно
-            });
-
-            // Заголовки (H3 обычно используются для названий фильмов в старом формате, 
-            // но в новом формате "5. 🎬" это просто текст. 
-            // Если marked распарсит что-то как заголовок, стилизуем:
+            // В принципе, основные стили теперь в CSS (.movie-link-chip), но остальное оставим
             element.querySelectorAll('h3').forEach(h => {
                 h.classList.add('text-lg', 'font-bold', 'text-white', 'mt-4', 'mb-2');
             });
-
-            // Жирный текст
             element.querySelectorAll('strong').forEach(s => {
                 s.classList.add('text-white', 'font-semibold');
             });
-
-            // Списки
             element.querySelectorAll('ul').forEach(u => {
                 u.classList.add('list-disc', 'pl-5', 'space-y-1', 'text-zinc-300');
             });
@@ -76,6 +161,7 @@
 
         // === 2. INIT ===
         document.addEventListener('DOMContentLoaded', () => {
+            initCanvas(); // Запускаем звезды
             updateProfileUI();
             if (currentUser) loadHistory();
             
@@ -128,6 +214,21 @@
             startNewChat();
         }
 
+        // Password Toggle Logic
+        function togglePassword(inputId, btn) {
+            const input = document.getElementById(inputId);
+            const icon = btn.querySelector('i');
+            if (input.type === "password") {
+                input.type = "text";
+                icon.classList.replace('ph-eye-slash', 'ph-eye');
+                btn.classList.replace('text-zinc-500', 'text-white');
+            } else {
+                input.type = "password";
+                icon.classList.replace('ph-eye', 'ph-eye-slash');
+                btn.classList.replace('text-white', 'text-zinc-500');
+            }
+        }
+
         function updateProfileUI() {
             const nameEl = document.getElementById('userNameDisplay');
             const avatarEl = document.getElementById('avatarEl');
@@ -153,7 +254,6 @@
             profileMenu.classList.toggle('active');
         }
 
-        // === LOGOUT MODAL LOGIC ===
         function openLogoutModal() {
             profileMenu.classList.remove('active');
             logoutModal.classList.remove('hidden');
@@ -181,12 +281,6 @@
             closeLogoutModal();
             startNewChat();
             updateProfileUI();
-        }
-
-        function logout() {
-            // Этот метод оставлен для обратной совместимости, если где-то вызывается напрямую, 
-            // но теперь кнопка вызывает openLogoutModal
-            openLogoutModal();
         }
 
         // === AUTH & API ===
@@ -332,7 +426,8 @@
 
             chatContainer.innerHTML = '';
             welcomeMessage.style.display = 'none';
-            const loader = createLoadingBlock();
+            // Временно показываем простой лоадер или пустой экран пока грузится история
+            const loader = createLoadingBlock(); 
             closeSidebarIfMobile();
 
             try {
@@ -350,17 +445,10 @@
                         } else {
                             try {
                                 const jsonContent = JSON.parse(msg.content);
-                                if (jsonContent.text) {
-                                    // 1. Форматируем и создаем ссылки
-                                    const formatted = formatAndLinkText(jsonContent.text);
-                                    // 2. Парсим Markdown в HTML
-                                    msgBlock.innerHTML = marked.parse(formatted);
-                                    // 3. Применяем CSS стили (жирный, ссылки и т.д.)
-                                    applyMessageStyles(msgBlock);
-                                } else {
-                                    msgBlock.innerHTML = marked.parse(msg.content);
-                                    applyMessageStyles(msgBlock);
-                                }
+                                const textContent = jsonContent.text || msg.content;
+                                const formatted = formatAndLinkText(textContent);
+                                msgBlock.innerHTML = marked.parse(formatted);
+                                applyMessageStyles(msgBlock);
                             } catch (e) {
                                 msgBlock.innerHTML = marked.parse(msg.content);
                                 applyMessageStyles(msgBlock);
@@ -369,9 +457,16 @@
                     }
                     setTimeout(() => chatContainer.scrollTop = chatContainer.scrollHeight, 100);
                 } else {
-                    chatContainer.innerHTML = '';
-                    chatContainer.innerHTML = '<div class="text-center mt-10 text-zinc-600 text-sm">История чата пуста. Напишите первое сообщение.</div>';
+                    chatContainer.innerHTML = ''; // Очищаем, если пусто
+                    // Но! Если ничего нет, но мы знаем что идет генерация для этого чата
+                    // (например, только что создан), мы должны показать лоадер ниже
                 }
+
+                // === FIX: Если мы вернулись в чат, а нейросеть все еще думает ===
+                if (pendingChatId === chatId) {
+                    createLoadingBlock();
+                }
+
             } catch (err) {
                 loader.remove();
                 showError("Не удалось загрузить историю.");
@@ -398,6 +493,13 @@
                 const reqIncognito = isIncognito || !currentUser; 
                 const uid = (currentUser && !isIncognito) ? currentUser.id : null;
 
+                // Если это новый чат, мы еще не знаем ID, но мы должны пометить, 
+                // что "какой-то" процесс идет. Но реальный ID мы получим только после ответа :(
+                // Однако, если чат уже существует:
+                if (activeChatId) {
+                    pendingChatId = activeChatId;
+                }
+
                 const res = await fetch('/api/recommend', {
                     method: 'POST', headers: {'Content-Type': 'application/json'},
                     body: JSON.stringify({ 
@@ -409,55 +511,70 @@
                 
                 const data = await res.json();
                 loader.remove();
+                
+                // Сброс флага ожидания
+                pendingChatId = null;
 
-                if(sessionId === activeSessionId) {
-                    const response = data.response || {};
-                    if (currentUser && !isIncognito && response.chat_id) {
-                        if (wasNewChat || response.is_new) {
-                            activeChatId = response.chat_id;
-                            document.querySelectorAll('.history-item').forEach(el => el.classList.remove('bg-zinc-800'));
-                            
-                            if (!document.getElementById(`chat-item-${activeChatId}`)) {
-                                // === ИСПРАВЛЕНИЕ 1: Жесткая очистка "Пусто" ===
-                                // Проверяем, есть ли элементы с классом text-center (это заглушки "Пусто" или "Войдите")
-                                const placeholders = chatHistoryList.querySelectorAll('.text-center');
-                                if (placeholders.length > 0) {
-                                    chatHistoryList.innerHTML = ''; // Полностью очищаем список перед добавлением первого чата
-                                }
-                                // ================================================
+                const response = data.response || {};
 
-                                renderHistoryItem({id: activeChatId, title: text});
-                                const newItem = document.getElementById(`chat-item-${activeChatId}`);
-                                if(newItem) newItem.classList.add('bg-zinc-800');
-                            }
+                // Обновляем историю / ID чата
+                if (currentUser && !isIncognito && response.chat_id) {
+                    if (wasNewChat || response.is_new) {
+                        activeChatId = response.chat_id;
+                        document.querySelectorAll('.history-item').forEach(el => el.classList.remove('bg-zinc-800'));
+                        
+                        if (!document.getElementById(`chat-item-${activeChatId}`)) {
+                            const placeholders = chatHistoryList.querySelectorAll('.text-center');
+                            if (placeholders.length > 0) chatHistoryList.innerHTML = '';
+                            renderHistoryItem({id: activeChatId, title: text});
+                            const newItem = document.getElementById(`chat-item-${activeChatId}`);
+                            if(newItem) newItem.classList.add('bg-zinc-800');
                         }
                     }
-
-                    if(response.error) showError(response.error);
-                    else await renderResponse(createMessageBlock('ai'), response, sessionId);
                 }
+
+                if(response.error) {
+                    showError(response.error);
+                } else {
+                    // === ЛОГИКА ОТОБРАЖЕНИЯ ===
+                    // 1. Если мы все еще в том же "сеансе" (пользователь не переключался)
+                    if(sessionId === activeSessionId) {
+                         await renderResponse(createMessageBlock('ai'), response, sessionId);
+                    } 
+                    // 2. Если пользователь переключился и ВЕРНУЛСЯ (activeChatId совпадает с ответом)
+                    // Мы просто рендерим ответ сразу (без печатания), так как он "прилетел"
+                    else if (activeChatId === response.chat_id) {
+                         await renderResponse(createMessageBlock('ai'), response, null, true);
+                    }
+                    // 3. Если пользователь вообще в другом чате — ничего не делаем, 
+                    // история сохранена на сервере, при следующем заходе loadChat все покажет.
+                }
+
             } catch(err) {
                 loader.remove();
+                pendingChatId = null;
                 if(sessionId === activeSessionId) showError("Ошибка соединения.");
             } finally {
+                // Разблокируем ввод только если мы в том же чате
                 if(sessionId === activeSessionId) { btn.disabled = false; input.focus(); }
+                // Если мы ушли в другой чат, кнопку там не трогаем (она и так активна)
             }
         });
 
         function createMessageBlock(role) {
             chatContainer.classList.add('active-chat');
             const div = document.createElement('div');
+            // Убираем justify-start для AI, чтобы текст шел от левого края, но без иконки
             div.className = `flex gap-4 max-w-3xl mx-auto animate-fade-in ${role==='user'?'justify-end':'justify-start'}`;
-            if(role === 'ai') {
-                div.innerHTML = `
-                <div class="w-8 h-8 rounded-full bg-gradient-to-tr from-blue-600 to-purple-600 flex items-center justify-center shrink-0 shadow-lg mt-1 border border-white/10">
-                    <i class="ph-fill ph-sparkle text-white text-sm"></i>
-                </div>`;
-            }
+            
+            // === ИЗМЕНЕНИЕ: Убрана аватарка AI ===
+            // Раньше тут был if(role === 'ai') { ...avatar... }
+
             const content = document.createElement('div');
             if(role === 'user') {
                 content.className = 'py-3 px-5 bg-[#27272a] text-white rounded-2xl rounded-tr-sm max-w-[85%] leading-relaxed shadow-sm border border-zinc-700';
             } else {
+                // Для AI просто текст, на всю ширину контейнера (max-w-none)
                 content.className = 'py-2 px-0 text-zinc-200 w-full leading-relaxed min-w-0 prose max-w-none';
             }
             div.appendChild(content); 
@@ -466,12 +583,11 @@
         }
 
         function createLoadingBlock() {
-            const div = document.createElement('div'); div.className="flex gap-4 max-w-3xl mx-auto animate-fade-in";
+            const div = document.createElement('div'); 
+            // Без аватарки, просто точки
+            div.className="flex gap-4 max-w-3xl mx-auto animate-fade-in pl-1"; 
             div.innerHTML=`
-                <div class="w-8 h-8 rounded-full bg-gradient-to-tr from-blue-600 to-purple-600 flex items-center justify-center shrink-0 shadow-lg mt-1 border border-white/10">
-                    <i class="ph-fill ph-sparkle text-white text-sm"></i>
-                </div>
-                <div class="flex items-center gap-3 ml-1 py-2">
+                <div class="flex items-center gap-3 py-2">
                     <div class="flex gap-1">
                         <div class="typing-dot"></div><div class="typing-dot"></div><div class="typing-dot"></div>
                     </div>
@@ -489,7 +605,7 @@
 
         async function renderResponse(container, data, sessionId, isInstant=false) {
             if (data.text) {
-                // 1. Форматирование текста + Создание ссылок
+                // 1. Форматирование + Чипы
                 const formattedText = formatAndLinkText(data.text);
                 
                 // 2. Создаем контейнер
@@ -499,16 +615,14 @@
 
                 if (isInstant) {
                     p.innerHTML = marked.parse(formattedText);
-                    applyMessageStyles(p); // 3. Применяем стили
+                    //applyMessageStyles(p); // Стили уже в CSS, но можно вызвать для заголовков
                 } else {
                     await typeWriter(p, formattedText, sessionId);
-                    // Стили применяются внутри typeWriter в конце или пошагово
                 }
             }
         }
 
         function typeWriter(element, text, sessionId) {
-            // === ВАЖНО: Отключаем плавный скролл на время печати, чтобы убрать "залипание" ===
             chatContainer.classList.remove('scroll-smooth');
             
             return new Promise(resolve => {
@@ -517,34 +631,32 @@
                 const step = 5; 
                 
                 function type() {
+                    // Если пользователь переключил чат в процессе печати — останавливаем печать
                     if(sessionId && sessionId !== activeSessionId) {
-                        chatContainer.classList.add('scroll-smooth'); // Возвращаем плавность при отмене
+                        chatContainer.classList.add('scroll-smooth'); 
                         return;
                     }
 
-                    // 1. Сначала проверяем, где находится пользователь (ДО обновления текста)
-                    // Если расстояние до низа меньше 100px, считаем, что он следит за ответом
                     const isAtBottom = (chatContainer.scrollHeight - chatContainer.scrollTop - chatContainer.clientHeight) < 100;
 
                     if(i < text.length) {
+                        // Парсим Markdown кусками
+                        // Обратите внимание: сложные HTML теги (как наши ссылки-чипы) могут ломаться при посимвольном выводе,
+                        // если они попадают на разрыв. 
+                        // Для идеальной работы typeWriter с HTML тегами нужен сложный парсер.
+                        // Здесь мы используем упрощенный вариант:
+                        // marked.parse может закрывать теги автоматически.
+                        
                         element.innerHTML = marked.parse(text.substring(0, i + step));
-                        applyMessageStyles(element); 
                         i += step; 
                         
-                        // 2. Если пользователь был внизу, подтягиваем скролл.
-                        // Если он ушел наверх, скролл НЕ трогаем.
                         if (isAtBottom) {
                             chatContainer.scrollTop = chatContainer.scrollHeight; 
                         }
-
                         setTimeout(type, speed);
                     } else { 
                         element.innerHTML = marked.parse(text);
-                        applyMessageStyles(element);
-                        
-                        // 3. Возвращаем плавный скролл после завершения
                         chatContainer.classList.add('scroll-smooth');
-                        
                         if (isAtBottom) {
                             chatContainer.scrollTop = chatContainer.scrollHeight;
                         }
@@ -558,10 +670,14 @@
         function startNewChat() {
             activeChatId = null;
             activeSessionId = Date.now();
+            pendingChatId = null; // Сбрасываем ожидание
             chatContainer.innerHTML = '';
             chatContainer.classList.remove('active-chat'); 
             welcomeMessage.style.display = 'flex';
             chatContainer.appendChild(welcomeMessage);
             document.querySelectorAll('.history-item').forEach(el => el.classList.remove('bg-zinc-800'));
             closeSidebarIfMobile();
+            
+            // Кнопку сабмита разблокируем, если она была залочена в другом чате
+            document.getElementById('submitBtn').disabled = false;
         }

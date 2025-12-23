@@ -1,3 +1,4 @@
+
 <!DOCTYPE html>
 <html lang="ru">
 <head>
@@ -31,7 +32,6 @@
                     },
                     animation: {
                         'fade-in': 'fadeIn 0.3s ease-out forwards',
-                        'pulse-slow': 'pulse 2s cubic-bezier(0.4, 0, 0.6, 1) infinite',
                     },
                     keyframes: {
                         fadeIn: {
@@ -46,36 +46,56 @@
 
     <link rel="stylesheet" href="css/style.css">
 </head>
-<!-- ИСПРАВЛЕНИЕ 3: selection:bg-white/20 для видимости выделения на темном фоне -->
-<body class="preload h-[100dvh] flex text-sm md:text-base selection:bg-white/20 selection:text-white">
+<body class="preload h-[100dvh] flex text-sm md:text-base selection:bg-purple-500/30 selection:text-white">
+
+    <!-- CANVAS BACKGROUND -->
+    <canvas id="starfield" class="fixed inset-0 w-full h-full pointer-events-none z-[-1]"></canvas>
 
     <!-- AUTH MODAL -->
     <div id="authModal" class="modal hidden fixed inset-0 z-[60] bg-black/70 items-center justify-center p-4 backdrop-blur-sm">
-        <div class="bg-surface border border-border rounded-2xl w-full max-w-sm p-8 shadow-2xl relative">
+        <div class="bg-surface/90 border border-border rounded-2xl w-full max-w-sm p-8 shadow-2xl relative backdrop-blur-xl">
             <button onclick="closeModal()" class="absolute top-4 right-4 text-zinc-500 hover:text-white">✕</button>
+            
+            <!-- Login Section -->
             <div id="loginFormSection">
                 <div class="text-center mb-6">
-                    <div class="w-12 h-12 bg-white rounded-full mx-auto mb-4 flex items-center justify-center">
+                    <div class="w-12 h-12 bg-white rounded-full mx-auto mb-4 flex items-center justify-center shadow-[0_0_15px_rgba(255,255,255,0.3)]">
                          <i class="ph-fill ph-film-strip text-black text-2xl"></i>
                     </div>
                     <h2 class="text-xl font-semibold text-white">Вход</h2>
                 </div>
                 <form onsubmit="handleLogin(event)" class="space-y-3">
-                    <input type="email" id="loginEmail" placeholder="Email" class="w-full bg-zinc-900 border border-zinc-800 rounded-lg p-3 text-white outline-none focus:border-zinc-600" required>
-                    <input type="password" id="loginPass" maxlength="72" placeholder="Пароль" class="w-full bg-zinc-900 border border-zinc-800 rounded-lg p-3 text-white outline-none focus:border-zinc-600" required>
+                    <input type="email" id="loginEmail" placeholder="Email" class="w-full bg-zinc-900/50 border border-zinc-800 rounded-lg p-3 text-white outline-none focus:border-zinc-600 focus:bg-zinc-900 transition-colors" required>
+                    
+                    <div class="relative">
+                        <input type="password" id="loginPass" maxlength="72" placeholder="Пароль" class="w-full bg-zinc-900/50 border border-zinc-800 rounded-lg p-3 text-white outline-none focus:border-zinc-600 focus:bg-zinc-900 transition-colors pr-10" required>
+                        <button type="button" onclick="togglePassword('loginPass', this)" class="absolute right-3 top-1/2 -translate-y-1/2 text-zinc-500 hover:text-zinc-300">
+                            <i class="ph ph-eye-slash text-lg"></i>
+                        </button>
+                    </div>
+
                     <div id="loginError" class="text-red-400 text-xs hidden text-center"></div>
-                    <button type="submit" class="w-full bg-white hover:bg-zinc-200 text-black font-semibold py-3 rounded-lg mt-2 transition-colors">Войти</button>
+                    <button type="submit" class="w-full bg-white hover:bg-zinc-200 text-black font-semibold py-3 rounded-lg mt-2 transition-colors shadow-lg shadow-white/10">Войти</button>
                 </form>
                 <p class="mt-6 text-center text-zinc-500 text-sm">Нет аккаунта? <button onclick="showRegister()" class="text-white hover:underline">Регистрация</button></p>
             </div>
+
+            <!-- Register Section -->
             <div id="registerFormSection" class="hidden">
                 <h2 class="text-xl font-semibold text-white mb-6 text-center">Регистрация</h2>
                 <form onsubmit="handleRegister(event)" class="space-y-3">
-                    <input type="text" id="regName" placeholder="Имя" class="w-full bg-zinc-900 border border-zinc-800 rounded-lg p-3 text-white outline-none focus:border-zinc-600" required>
-                    <input type="email" id="regEmail" placeholder="Email" class="w-full bg-zinc-900 border border-zinc-800 rounded-lg p-3 text-white outline-none focus:border-zinc-600" required>
-                    <input type="password" id="regPass" maxlength="72" placeholder="Пароль (мин 8 символов)" class="w-full bg-zinc-900 border border-zinc-800 rounded-lg p-3 text-white outline-none focus:border-zinc-600" required minlength="8">
+                    <input type="text" id="regName" placeholder="Имя" class="w-full bg-zinc-900/50 border border-zinc-800 rounded-lg p-3 text-white outline-none focus:border-zinc-600 focus:bg-zinc-900" required>
+                    <input type="email" id="regEmail" placeholder="Email" class="w-full bg-zinc-900/50 border border-zinc-800 rounded-lg p-3 text-white outline-none focus:border-zinc-600 focus:bg-zinc-900" required>
+                    
+                    <div class="relative">
+                        <input type="password" id="regPass" maxlength="72" placeholder="Пароль (мин 8 символов)" class="w-full bg-zinc-900/50 border border-zinc-800 rounded-lg p-3 text-white outline-none focus:border-zinc-600 focus:bg-zinc-900 pr-10" required minlength="8">
+                        <button type="button" onclick="togglePassword('regPass', this)" class="absolute right-3 top-1/2 -translate-y-1/2 text-zinc-500 hover:text-zinc-300">
+                            <i class="ph ph-eye-slash text-lg"></i>
+                        </button>
+                    </div>
+
                     <div id="regError" class="text-red-400 text-xs hidden text-center"></div>
-                    <button type="submit" class="w-full bg-white hover:bg-zinc-200 text-black font-semibold py-3 rounded-lg mt-2">Создать аккаунт</button>
+                    <button type="submit" class="w-full bg-white hover:bg-zinc-200 text-black font-semibold py-3 rounded-lg mt-2 shadow-lg shadow-white/10">Создать аккаунт</button>
                 </form>
                 <p class="mt-6 text-center text-zinc-500 text-sm">Есть аккаунт? <button onclick="showLogin()" class="text-white hover:underline">Войти</button></p>
             </div>
@@ -127,21 +147,19 @@
     </div>
 
     <!-- SIDEBAR -->
-    <!-- ИСПРАВЛЕНИЕ 1: Скрипт инициализации сразу в HTML, чтобы убрать мерцание -->
-    <aside id="sidebar" class="border-r border-border h-full bg-surface z-40">
-        <!-- ВНУТРЕННЯЯ ОБЕРТКА: Фиксирует ширину контента, чтобы он не плющился при анимации -->
+    <aside id="sidebar" class="border-r border-border h-full bg-black/80 backdrop-blur-md z-40">
         <div class="flex flex-col h-full w-72 min-w-[18rem]"> 
             
             <div class="p-4 flex justify-between items-center h-16 min-h-[4rem]">
                 <div class="flex items-center gap-2 px-2">
-                    <span class="text-3xl font-bold bg-clip-text text-transparent bg-gradient-to-r from-blue-400 to-purple-600">G</span>
+                    <span class="text-3xl font-bold bg-clip-text text-transparent bg-gradient-to-r from-blue-400 to-purple-600 drop-shadow-[0_0_10px_rgba(59,130,246,0.5)]">G</span>
                     <span class="font-semibold text-lg tracking-tight text-white">Gemini Films</span>
                 </div>
                 <button onclick="toggleSidebar()" class="md:hidden p-2 text-zinc-400 hover:text-white">✕</button>
             </div>
 
             <div class="px-4 mb-2">
-                <button onclick="startNewChat()" class="w-full flex items-center justify-between bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 text-zinc-200 rounded-xl px-4 py-3 transition-all group">
+                <button onclick="startNewChat()" class="w-full flex items-center justify-between bg-zinc-900/50 hover:bg-zinc-800 border border-zinc-800 hover:border-zinc-600 text-zinc-200 rounded-xl px-4 py-3 transition-all group shadow-sm">
                     <span class="font-medium text-sm">Новый чат</span>
                     <i class="ph ph-plus text-zinc-500 group-hover:text-white transition-colors"></i>
                 </button>
@@ -172,10 +190,9 @@
                 </div>
             </div>
 
-        </div> <!-- Конец внутренней обертки -->
+        </div>
     </aside>
 
-    <!-- ИНИЦИАЛИЗАЦИЯ САЙДБАРА ДО РЕНДЕРА -->
     <script>
         (function() {
             const sidebar = document.getElementById('sidebar');
@@ -188,13 +205,12 @@
             } else {
                 sidebar.classList.add('closed');
             }
-            // Убираем класс preload после отрисовки
             setTimeout(() => document.body.classList.remove('preload'), 100);
         })();
     </script>
 
     <!-- MAIN CONTENT -->
-    <main class="flex-1 flex flex-col h-full relative min-w-0 bg-background">
+    <main class="flex-1 flex flex-col h-full relative min-w-0 bg-transparent">
         <div id="overlay" onclick="toggleSidebar()" class="absolute inset-0 bg-black/80 z-30 hidden md:hidden transition-opacity backdrop-blur-sm"></div>
         
         <header class="absolute top-0 left-0 right-0 p-4 flex items-center justify-between z-20 pointer-events-none">
@@ -210,21 +226,21 @@
             </div>
         </header>
 
-        <div id="chatContainer" class="flex-1 overflow-y-auto overflow-x-hidden p-4 md:p-8 space-y-8 scroll-smooth">
+        <div id="chatContainer" class="flex-1 overflow-y-auto overflow-x-hidden p-4 md:p-8 space-y-8 scroll-smooth z-10">
             <div id="welcomeMessage" class="flex flex-col items-center justify-center h-full max-w-2xl mx-auto animate-fade-in text-center mt-[-5vh]">
                 <div class="mb-6 relative group">
-                    <div class="absolute inset-0 bg-white/10 blur-2xl rounded-full opacity-50"></div>
-                    <i class="ph-fill ph-film-strip text-6xl text-white relative z-10"></i>
+                    <div class="absolute inset-0 bg-blue-500/20 blur-3xl rounded-full opacity-50 animate-pulse-slow"></div>
+                    <i class="ph-fill ph-film-strip text-7xl text-white relative z-10 drop-shadow-[0_0_15px_rgba(255,255,255,0.2)]"></i>
                 </div>
-                <h1 class="text-3xl md:text-4xl font-semibold text-white mb-3 tracking-tight">Что глянем?</h1>
-                <p class="text-zinc-500 text-lg max-w-md">Напиши, какой жанр или настроение тебя интересует.</p>
+                <h1 class="text-3xl md:text-5xl font-bold text-white mb-4 tracking-tight">Что глянем?</h1>
+                <p class="text-zinc-400 text-lg max-w-md">Напиши, какой жанр или настроение тебя интересует, и я подберу лучшее.</p>
             </div>
         </div>
 
         <!-- INPUT AREA -->
-        <div class="absolute bottom-0 left-0 w-full bg-gradient-to-t from-background via-background to-transparent pt-12 pb-6 px-4 z-10">
+        <div class="absolute bottom-0 left-0 w-full bg-gradient-to-t from-black via-black/80 to-transparent pt-12 pb-6 px-4 z-20">
             <div class="max-w-3xl mx-auto flex flex-col items-center">
-                <form id="chatForm" class="relative group input-container input-glow bg-surface border border-zinc-700 rounded-[2rem] transition-all shadow-2xl w-full">
+                <form id="chatForm" class="relative group input-container input-glow bg-[#09090b]/80 backdrop-blur-xl border border-zinc-700 rounded-[2rem] transition-all shadow-2xl w-full">
                     <textarea id="userInput" rows="1" placeholder="Найти фильм..." class="w-full bg-transparent text-white p-4 pl-6 pr-14 resize-none outline-none max-h-40 overflow-y-auto placeholder-zinc-500 align-middle min-h-[60px] leading-[1.6]" oninput="this.style.height='';this.style.height=this.scrollHeight+'px'" onkeydown="if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();document.getElementById('submitBtn').click();}"></textarea>
                     
                     <div class="absolute right-2 bottom-2.5 flex items-center">
@@ -235,7 +251,7 @@
                 </form>
                 <div id="defaultDisclaimer" class="text-center mt-3 text-xs text-zinc-600 transition-opacity duration-300">Gemini Films может ошибаться.</div>
                 <div id="incognitoDisclaimer" class="hidden flex items-center gap-2 mt-3 text-xs text-purple-400 transition-opacity duration-300 animate-fade-in">
-                    <i class="ph-fill ph-sunglasses text-lg"></i><span>Этот чат не будет отображаться в твоей истории.</span>
+                    <i class="ph-fill ph-sunglasses text-lg"></i><span>Инкогнито: история не сохраняется.</span>
                 </div>
             </div>
         </div>
