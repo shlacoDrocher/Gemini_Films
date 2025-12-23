@@ -259,10 +259,7 @@ async def memory_worker():
     while True:
         try:
             task_data = await memory_update_queue.get()
-            
-            # ВМЕСТО sleep(10) используем лимитер
-            # Если мы давно не делали запросов, он пропустит мгновенно.
-            # Если частили — он сам подождет ровно столько, сколько нужно.
+
             async with rate_limiter:
             
             # Распаковываем данные
@@ -287,7 +284,6 @@ async def memory_worker():
                         break 
 
                     except ClientError as e:
-                        # Если ошибка 429 (Лимит запросов)
                         if e.code == 429:
                             if attempt < max_retries:
                                 # Умная задержка: 15 сек, потом 30 сек
@@ -329,10 +325,8 @@ async def process_user_message(user_id: str, chat_id: str, message: str, incogni
     ai_response = await get_movie_recommendation(message, current_memory)
     
     if "error" in ai_response:
-        # Если это был новый чат и произошла ошибка — удаляем его, чтобы не плодить пустые чаты
         if is_new_chat and not incognito:
             await db.delete_chat(user_id, chat_id)
-            # Возвращаем chat_id: None, чтобы фронтенд понял, что чат не создан
             return {**ai_response, "chat_id": None} 
             
         return {**ai_response, "chat_id": chat_id} 

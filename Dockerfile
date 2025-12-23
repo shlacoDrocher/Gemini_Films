@@ -5,7 +5,6 @@ FROM python:3.10-slim
 WORKDIR /app
 
 # Копируем файл зависимостей
-# ВНИМАНИЕ: Проверь, чтобы файл назывался requirements.txt (у тебя опечатка requarements.txt)
 COPY requirements.txt .
 
 # Устанавливаем зависимости
