@@ -7,7 +7,6 @@
         let chatToDeleteElement = null;
         
         // Переменная для отслеживания чата, в котором идет генерация
-        // Это фиксит баг, когда надпись "думает" пропадала при переключении чатов
         let pendingChatId = null; 
 
         marked.setOptions({ breaks: true, gfm: true });
@@ -37,7 +36,6 @@
         function initCanvas() {
             resizeCanvas();
             window.addEventListener('resize', resizeCanvas);
-            createStars();
             animate();
         }
 
@@ -46,29 +44,35 @@
             height = window.innerHeight;
             canvas.width = width;
             canvas.height = height;
+            createStars();
         }
 
         function createStars() {
             stars = [];
-            const starCount = Math.floor((width * height) / 4000); // Плотность звезд
+            const starCount = Math.floor((width * height) / 4000); 
             for (let i = 0; i < starCount; i++) {
                 stars.push({
                     x: Math.random() * width,
                     y: Math.random() * height,
-                    radius: Math.random() * 1.5,
-                    alpha: Math.random(),
-                    speed: Math.random() * 0.05
+                    radius: Math.random() * 1.2 + 0.3,
+                    pulse: Math.random() * Math.PI * 2, 
+                    // Увеличили скорость пульсации (было 0.03 + 0.01)
+                    pulseSpeed: Math.random() * 0.05 + 0.02, 
+                    resetting: false 
                 });
             }
         }
 
         function createComet() {
+            const startX = Math.random() * width;
+            const angle = Math.PI / 2 + (Math.random() * 0.5 - 0.25); 
+            
             comets.push({
-                x: Math.random() * width,
-                y: 0,
-                length: Math.random() * 80 + 20,
-                speed: Math.random() * 4 + 2,
-                angle: Math.PI / 4 + (Math.random() * 0.2 - 0.1), // Падает примерно под 45 град
+                x: startX,
+                y: -100,
+                length: Math.random() * 150 + 100, 
+                speed: Math.random() * 5 + 6, 
+                angle: angle,
                 opacity: 0
             });
         }
@@ -76,28 +80,52 @@
         function animate() {
             ctx.clearRect(0, 0, width, height);
 
-            // Stars
-            ctx.fillStyle = '#ffffff';
-            stars.forEach(star => {
-                ctx.globalAlpha = Math.abs(Math.sin(Date.now() * 0.001 * star.speed + star.x)) * 0.8 + 0.2;
+            // --- STARS ---
+            for (let star of stars) {
+                star.pulse += star.pulseSpeed;
+                
+                let sinValue = Math.sin(star.pulse);
+                let alpha = (sinValue + 1) / 2;
+
+                // Если звезда почти погасла, перемещаем её
+                if (alpha < 0.05) {
+                    if (!star.resetting) {
+                        star.x = Math.random() * width;
+                        star.y = Math.random() * height;
+                        star.radius = Math.random() * 1.2 + 0.3;
+                        // При сбросе тоже даем новую скорость
+                        star.pulseSpeed = Math.random() * 0.05 + 0.02; 
+                        star.resetting = true; 
+                    }
+                } else {
+                    star.resetting = false;
+                }
+
+                alpha = Math.max(0, Math.min(1, alpha));
+
+                ctx.fillStyle = `rgba(255, 255, 255, ${alpha})`;
                 ctx.beginPath();
                 ctx.arc(star.x, star.y, star.radius, 0, Math.PI * 2);
                 ctx.fill();
-            });
+            }
 
-            // Comets
-            if (Math.random() < 0.008) createComet(); // Шанс появления кометы
+            // --- COMETS ---
+            // Шанс 0.002 (примерно раз в 8-10 секунд)
+            if (Math.random() < 0.002) createComet(); 
             
             for (let i = comets.length - 1; i >= 0; i--) {
                 let c = comets[i];
+                
                 c.x += Math.cos(c.angle) * c.speed;
                 c.y += Math.sin(c.angle) * c.speed;
                 
-                // Fade in/out logic
-                if (c.y < 100) c.opacity += 0.02;
-                else if (c.y > height / 2) c.opacity -= 0.01;
+                if (c.y < height * 0.2) {
+                    c.opacity = Math.min(1, c.opacity + 0.05);
+                } else if (c.y > height * 0.6) {
+                    c.opacity = Math.max(0, c.opacity - 0.02);
+                }
                 
-                if (c.opacity <= 0 || c.x > width || c.y > height) {
+                if (c.opacity <= 0 && c.y > height * 0.6 || c.x > width + 100 || c.x < -100 || c.y > height + 100) {
                     comets.splice(i, 1);
                     continue;
                 }
@@ -110,7 +138,8 @@
                 gradient.addColorStop(1, `rgba(255, 255, 255, 0)`);
 
                 ctx.strokeStyle = gradient;
-                ctx.lineWidth = 1.5;
+                ctx.lineWidth = 2;
+                ctx.lineCap = 'round';
                 ctx.beginPath();
                 ctx.moveTo(c.x, c.y);
                 ctx.lineTo(endX, endY);
