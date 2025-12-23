@@ -1,5 +1,4 @@
-
-        let currentUser = JSON.parse(localStorage.getItem('gemini_user') || 'null');
+let currentUser = JSON.parse(localStorage.getItem('gemini_user') || 'null');
         let activeChatId = null;
         let activeSessionId = Date.now();
         let isIncognito = false;
@@ -65,15 +64,13 @@
 
         function createComet() {
             const startX = Math.random() * width;
-            // Угол немного варьируется, чтобы не летели под копирку
             const angle = Math.PI / 2 + (Math.random() * 0.4 - 0.2); 
             
             comets.push({
                 x: startX,
-                y: -150, // Начинаем выше, чтобы не появлялись резко
-                // Делаем комету длиннее для плавности визуального восприятия
+                y: -150, 
                 length: Math.random() * 200 + 150, 
-                speed: Math.random() * 8 + 10, // Скорость выше, чтобы это была именно "комета"
+                speed: Math.random() * 8 + 10, 
                 angle: angle,
                 opacity: 0
             });
@@ -110,7 +107,6 @@
             }
 
             // --- COMETS ---
-            // Шанс появления (0.003 - сбалансировано для 60fps)
             if (Math.random() < 0.003) createComet(); 
             
             for (let i = comets.length - 1; i >= 0; i--) {
@@ -119,16 +115,13 @@
                 c.x += Math.cos(c.angle) * c.speed;
                 c.y += Math.sin(c.angle) * c.speed;
                 
-                // Плавное появление (fade in)
                 if (c.y < height * 0.3) {
                     c.opacity = Math.min(1, c.opacity + 0.02);
                 } 
-                // Плавное исчезновение (fade out)
                 else if (c.y > height * 0.7) {
                     c.opacity = Math.max(0, c.opacity - 0.03);
                 }
                 
-                // Удаляем, если улетела или погасла
                 if (c.opacity <= 0 && c.y > height * 0.7 || c.y > height + 200) {
                     comets.splice(i, 1);
                     continue;
@@ -156,29 +149,34 @@
         function formatAndLinkText(text) {
             if (!text) return text;
             
-            // 1. Форматирование переносов
+            // 0. ПРЕДВАРИТЕЛЬНАЯ ОБРАБОТКА: Гарантируем черту перед 1-м пунктом
+            // Если перед "1." нет тире (---) и это не начало текста, добавляем разделитель.
+            // Ищем: любой символ кроме тире, переносы, возможные заголовки ###, звезды **, потом 1. и стикер
+            text = text.replace(/([^-\n])\n+\s*(?:#{1,6}\s*)?(?:[\*\_]*\s*)?1\.\s*(?:[\*\_]*\s*)?(?=🎬)/g, '$1\n\n---\n\n1. ');
+
+            // 1. Форматирование переносов для данных фильма
             let formatted = text
                 .replace(/([^\n])\s*(📅)/g, '$1\n$2')
                 .replace(/([^\n])\s*(🎭)/g, '$1\n$2')
                 .replace(/([^\n])\s*(⭐️)/g, '$1\n$2')
-                .replace(/([^\n])\s*(📖)/g, '$1\n$2')
-                .replace(/(\n|^)(\d+\.\s+🎬)/g, '\n$2');
+                .replace(/([^\n])\s*(🎞️)/g, '$1\n$2')
+                .replace(/([^\n])\s*(📖)/g, '$1\n$2');
 
-            // 2. Создание кнопок-ссылок (ИСПРАВЛЕННЫЙ REGEX)
-            // Ищем начало строки или перенос (\n|^), возможную нумерацию (\d+\.), затем значок 🎬.
-            // Это предотвращает захват стикеров из середины текста.
+            // 2. Создание кнопок-ссылок (ИСПРАВЛЕННЫЙ REGEX ДЛЯ ### И **)
+            // Этот regex умеет "проглатывать" markdown-заголовки и жирность перед названием
             formatted = formatted.replace(
-                /(\n|^)\s*(\d+\.\s*)?(🎬)\s*([^\n]+)/g, 
-                (match, prefix, number, icon, title) => {
-                    // Очищаем заголовок для поиска (убираем лишние символы в конце, если есть)
-                    const cleanTitle = title.trim(); 
-                    // Формируем ссылку
-                    const searchUrl = `https://www.google.com/search?q=${encodeURIComponent(cleanTitle + " смотреть")}`;
+                /(^|\n)\s*(?:#{1,6}\s*)?(?:[\*\_]*\s*)?((?:\d+\.|[\-\•])\s*)?(?:[\*\_]*\s*)?(🎬)\s*([^\n]+)/g, 
+                (match, lineStart, numberPrefix, icon, title) => {
                     
-                    // Восстанавливаем префикс (перенос строки) и номер, если он был
-                    const displayPrefix = (prefix || '') + (number || '');
+                    // Очищаем название от Markdown (*, _, [, ]) для ссылки в Google
+                    const cleanTitleForUrl = title.replace(/[\*\_\`\[\]]/g, '').trim();
+                    const searchUrl = `https://www.google.com/search?q=${encodeURIComponent(cleanTitleForUrl + " смотреть")}`;
                     
-                    return `${displayPrefix}<a href="${searchUrl}" target="_blank" class="movie-link-chip"><i class="ph-fill ph-play-circle"></i> ${cleanTitle}</a>`;
+                    // Если есть номер (например "1. "), делаем его жирным и серым, но без заголовка ###
+                    const prefixDisplay = numberPrefix ? `<span class="font-bold text-zinc-400 mr-2">${numberPrefix}</span>` : '';
+                    
+                    // Возвращаем: Перенос строки + Номер + Кнопка
+                    return `${lineStart}${prefixDisplay}<a href="${searchUrl}" target="_blank" class="movie-link-chip"><i class="ph-fill ph-play-circle"></i> ${title.trim()}</a>`;
                 }
             );
             return formatted;
@@ -450,6 +448,9 @@
             activeChatId = chatId;
             activeSessionId = Date.now(); 
 
+            // === FIX: РАЗБЛОКИРОВКА КНОПКИ ПРИ СМЕНЕ ЧАТА ===
+            document.getElementById('submitBtn').disabled = false;
+
             document.querySelectorAll('.history-item').forEach(el => el.classList.remove('bg-zinc-800'));
             const activeItem = document.getElementById(`chat-item-${chatId}`);
             if (activeItem) activeItem.classList.add('bg-zinc-800');
@@ -574,15 +575,22 @@
                 const response = data.response || {};
 
                 // Обновляем историю / ID чата
+                // === FIX BUG: Проверяем, не переключился ли пользователь на другой чат (sessionId === activeSessionId)
+                const isCurrentSession = (sessionId === activeSessionId);
+
                 if (currentUser && !isIncognito && response.chat_id) {
                     if (wasNewChat || response.is_new) {
-                        activeChatId = response.chat_id;
-                        document.querySelectorAll('.history-item').forEach(el => el.classList.remove('bg-zinc-800'));
-                        
-                        if (!document.getElementById(`chat-item-${activeChatId}`)) {
+                        // Обновляем список истории в любом случае
+                         if (!document.getElementById(`chat-item-${response.chat_id}`)) {
                             const placeholders = chatHistoryList.querySelectorAll('.text-center');
                             if (placeholders.length > 0) chatHistoryList.innerHTML = '';
-                            renderHistoryItem({id: activeChatId, title: text});
+                            renderHistoryItem({id: response.chat_id, title: text});
+                        }
+                        
+                        // Но переключаем активный чат ТОЛЬКО если пользователь никуда не ушел
+                        if (isCurrentSession) {
+                            activeChatId = response.chat_id;
+                            document.querySelectorAll('.history-item').forEach(el => el.classList.remove('bg-zinc-800'));
                             const newItem = document.getElementById(`chat-item-${activeChatId}`);
                             if(newItem) newItem.classList.add('bg-zinc-800');
                         }
@@ -594,11 +602,10 @@
                 } else {
                     // === ЛОГИКА ОТОБРАЖЕНИЯ ===
                     // 1. Если мы все еще в том же сеансе (никуда не уходили) -> печатаем
-                    if(sessionId === activeSessionId) {
+                    if(isCurrentSession) {
                          await renderResponse(createMessageBlock('ai'), response, sessionId);
                     } 
                     // 2. Если мы уходили, но ВЕРНУЛИСЬ в этот чат (ID совпадают) -> печатаем
-                    // Используем typewriter (isInstant=false по умолчанию), чтобы ответ печатался плавно
                     else if (activeChatId === response.chat_id) {
                          // Мы вернулись в чат. Лоадер мы уже удалили выше.
                          // Просто запускаем печать. Передаем activeSessionId, так как это "текущая" сессия для юзера.
@@ -721,6 +728,9 @@
             // pendingChatId не сбрасываем глобально, так как запрос может еще идти в фоне
             // но мы сбрасываем UI текущего чата
             
+            // === FIX: РАЗБЛОКИРОВКА КНОПКИ ПРИ СОЗДАНИИ НОВОГО ЧАТА ===
+            document.getElementById('submitBtn').disabled = false;
+
             chatContainer.innerHTML = '';
             chatContainer.classList.remove('active-chat'); 
             welcomeMessage.style.display = 'flex';
