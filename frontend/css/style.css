@@ -1,3 +1,5 @@
+--- START OF FILE style.css ---
+
 
 body { 
     background-color: #000000; 
@@ -17,6 +19,17 @@ body.preload * {
     width: 100%; height: 100%;
     z-index: -1;
     background: radial-gradient(ellipse at bottom, #1b2735 0%, #090a0f 100%);
+}
+
+/* === AUTOFILL FIX (Убираем белый фон при автозаполнении) === */
+input:-webkit-autofill,
+input:-webkit-autofill:hover, 
+input:-webkit-autofill:focus, 
+input:-webkit-autofill:active {
+    -webkit-box-shadow: 0 0 0 30px #18181b inset !important; /* Цвет bg-zinc-900 */
+    -webkit-text-fill-color: white !important;
+    caret-color: white !important;
+    transition: background-color 5000s ease-in-out 0s;
 }
 
 /* Стили скроллбара */
