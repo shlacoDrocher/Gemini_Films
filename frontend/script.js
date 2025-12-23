@@ -6,8 +6,9 @@
         let chatToDeleteId = null;
         let chatToDeleteElement = null;
         
-        // Переменная для отслеживания чата, в котором идет генерация
+        // Переменные для отслеживания состояния "Думает..."
         let pendingChatId = null; 
+        let pendingUserMessage = null; 
 
         marked.setOptions({ breaks: true, gfm: true });
 
@@ -56,7 +57,6 @@
                     y: Math.random() * height,
                     radius: Math.random() * 1.2 + 0.3,
                     pulse: Math.random() * Math.PI * 2, 
-                    // Увеличили скорость пульсации (было 0.03 + 0.01)
                     pulseSpeed: Math.random() * 0.05 + 0.02, 
                     resetting: false 
                 });
@@ -65,13 +65,15 @@
 
         function createComet() {
             const startX = Math.random() * width;
-            const angle = Math.PI / 2 + (Math.random() * 0.5 - 0.25); 
+            // Угол немного варьируется, чтобы не летели под копирку
+            const angle = Math.PI / 2 + (Math.random() * 0.4 - 0.2); 
             
             comets.push({
                 x: startX,
-                y: -100,
-                length: Math.random() * 150 + 100, 
-                speed: Math.random() * 5 + 6, 
+                y: -150, // Начинаем выше, чтобы не появлялись резко
+                // Делаем комету длиннее для плавности визуального восприятия
+                length: Math.random() * 200 + 150, 
+                speed: Math.random() * 8 + 10, // Скорость выше, чтобы это была именно "комета"
                 angle: angle,
                 opacity: 0
             });
@@ -87,13 +89,11 @@
                 let sinValue = Math.sin(star.pulse);
                 let alpha = (sinValue + 1) / 2;
 
-                // Если звезда почти погасла, перемещаем её
                 if (alpha < 0.05) {
                     if (!star.resetting) {
                         star.x = Math.random() * width;
                         star.y = Math.random() * height;
                         star.radius = Math.random() * 1.2 + 0.3;
-                        // При сбросе тоже даем новую скорость
                         star.pulseSpeed = Math.random() * 0.05 + 0.02; 
                         star.resetting = true; 
                     }
@@ -110,8 +110,8 @@
             }
 
             // --- COMETS ---
-            // Шанс 0.002 (примерно раз в 8-10 секунд)
-            if (Math.random() < 0.002) createComet(); 
+            // Шанс появления (0.003 - сбалансировано для 60fps)
+            if (Math.random() < 0.003) createComet(); 
             
             for (let i = comets.length - 1; i >= 0; i--) {
                 let c = comets[i];
@@ -119,13 +119,17 @@
                 c.x += Math.cos(c.angle) * c.speed;
                 c.y += Math.sin(c.angle) * c.speed;
                 
-                if (c.y < height * 0.2) {
-                    c.opacity = Math.min(1, c.opacity + 0.05);
-                } else if (c.y > height * 0.6) {
-                    c.opacity = Math.max(0, c.opacity - 0.02);
+                // Плавное появление (fade in)
+                if (c.y < height * 0.3) {
+                    c.opacity = Math.min(1, c.opacity + 0.02);
+                } 
+                // Плавное исчезновение (fade out)
+                else if (c.y > height * 0.7) {
+                    c.opacity = Math.max(0, c.opacity - 0.03);
                 }
                 
-                if (c.opacity <= 0 && c.y > height * 0.6 || c.x > width + 100 || c.x < -100 || c.y > height + 100) {
+                // Удаляем, если улетела или погасла
+                if (c.opacity <= 0 && c.y > height * 0.7 || c.y > height + 200) {
                     comets.splice(i, 1);
                     continue;
                 }
@@ -138,59 +142,57 @@
                 gradient.addColorStop(1, `rgba(255, 255, 255, 0)`);
 
                 ctx.strokeStyle = gradient;
-                ctx.lineWidth = 2;
+                ctx.lineWidth = 1.8;
                 ctx.lineCap = 'round';
                 ctx.beginPath();
                 ctx.moveTo(c.x, c.y);
                 ctx.lineTo(endX, endY);
                 ctx.stroke();
             }
-
             requestAnimationFrame(animate);
         }
 
-        // === 1. ФУНКЦИИ ФОРМАТИРОВАНИЯ И СТИЛИЗАЦИИ ===
-        
+        // === 1. FORMATTING ===
         function formatAndLinkText(text) {
             if (!text) return text;
             
-            // 1. Сначала добавляем переносы строк перед эмодзи, чтобы список был красивым
+            // 1. Форматирование переносов
             let formatted = text
-                .replace(/([^\n])\s*(📅)/g, '$1\n$2') // Год
-                .replace(/([^\n])\s*(🎭)/g, '$1\n$2') // Жанр
-                .replace(/([^\n])\s*(⭐️)/g, '$1\n$2') // Рейтинг
-                .replace(/([^\n])\s*(📖)/g, '$1\n$2') // Описание
-                .replace(/(\n|^)(\d+\.\s+🎬)/g, '\n$2'); // Отступ перед названием
+                .replace(/([^\n])\s*(📅)/g, '$1\n$2')
+                .replace(/([^\n])\s*(🎭)/g, '$1\n$2')
+                .replace(/([^\n])\s*(⭐️)/g, '$1\n$2')
+                .replace(/([^\n])\s*(📖)/g, '$1\n$2')
+                .replace(/(\n|^)(\d+\.\s+🎬)/g, '\n$2');
 
-            // 2. Превращаем "🎬 Название" в красивый чип (кнопку)
+            // 2. Создание кнопок-ссылок (ИСПРАВЛЕННЫЙ REGEX)
+            // Ищем начало строки или перенос (\n|^), возможную нумерацию (\d+\.), затем значок 🎬.
+            // Это предотвращает захват стикеров из середины текста.
             formatted = formatted.replace(
-                /(🎬)\s*([^\n]+)/g, 
-                (match, icon, title) => {
-                    const searchUrl = `https://www.google.com/search?q=${encodeURIComponent(title + " смотреть")}`;
-                    // Используем класс movie-link-chip из CSS
-                    return `<a href="${searchUrl}" target="_blank" class="movie-link-chip"><i class="ph-fill ph-play-circle"></i> ${title.trim()}</a>`;
+                /(\n|^)\s*(\d+\.\s*)?(🎬)\s*([^\n]+)/g, 
+                (match, prefix, number, icon, title) => {
+                    // Очищаем заголовок для поиска (убираем лишние символы в конце, если есть)
+                    const cleanTitle = title.trim(); 
+                    // Формируем ссылку
+                    const searchUrl = `https://www.google.com/search?q=${encodeURIComponent(cleanTitle + " смотреть")}`;
+                    
+                    // Восстанавливаем префикс (перенос строки) и номер, если он был
+                    const displayPrefix = (prefix || '') + (number || '');
+                    
+                    return `${displayPrefix}<a href="${searchUrl}" target="_blank" class="movie-link-chip"><i class="ph-fill ph-play-circle"></i> ${cleanTitle}</a>`;
                 }
             );
-
             return formatted;
         }
 
         function applyMessageStyles(element) {
-            // В принципе, основные стили теперь в CSS (.movie-link-chip), но остальное оставим
-            element.querySelectorAll('h3').forEach(h => {
-                h.classList.add('text-lg', 'font-bold', 'text-white', 'mt-4', 'mb-2');
-            });
-            element.querySelectorAll('strong').forEach(s => {
-                s.classList.add('text-white', 'font-semibold');
-            });
-            element.querySelectorAll('ul').forEach(u => {
-                u.classList.add('list-disc', 'pl-5', 'space-y-1', 'text-zinc-300');
-            });
+            element.querySelectorAll('h3').forEach(h => h.classList.add('text-lg', 'font-bold', 'text-white', 'mt-4', 'mb-2'));
+            element.querySelectorAll('strong').forEach(s => s.classList.add('text-white', 'font-semibold'));
+            element.querySelectorAll('ul').forEach(u => u.classList.add('list-disc', 'pl-5', 'space-y-1', 'text-zinc-300'));
         }
 
         // === 2. INIT ===
         document.addEventListener('DOMContentLoaded', () => {
-            initCanvas(); // Запускаем звезды
+            initCanvas(); 
             updateProfileUI();
             if (currentUser) loadHistory();
             
@@ -243,18 +245,17 @@
             startNewChat();
         }
 
-        // Password Toggle Logic
         function togglePassword(inputId, btn) {
             const input = document.getElementById(inputId);
             const icon = btn.querySelector('i');
             if (input.type === "password") {
                 input.type = "text";
                 icon.classList.replace('ph-eye-slash', 'ph-eye');
-                btn.classList.replace('text-zinc-500', 'text-white');
+                btn.classList.replace('text-zinc-500', 'text-blue-400');
             } else {
                 input.type = "password";
                 icon.classList.replace('ph-eye', 'ph-eye-slash');
-                btn.classList.replace('text-white', 'text-zinc-500');
+                btn.classList.replace('text-blue-400', 'text-zinc-500');
             }
         }
 
@@ -455,14 +456,12 @@
 
             chatContainer.innerHTML = '';
             welcomeMessage.style.display = 'none';
-            // Временно показываем простой лоадер или пустой экран пока грузится история
-            const loader = createLoadingBlock(); 
+            // Не показываем лоадер сразу, чтобы не моргало, проверим данные
             closeSidebarIfMobile();
 
             try {
                 const res = await fetch(`/api/chat/${chatId}?user_id=${currentUser.id}`);
                 const data = await res.json();
-                loader.remove(); 
 
                 if (data.messages && data.messages.length > 0) {
                     for (const msg of data.messages) {
@@ -486,18 +485,34 @@
                     }
                     setTimeout(() => chatContainer.scrollTop = chatContainer.scrollHeight, 100);
                 } else {
-                    chatContainer.innerHTML = ''; // Очищаем, если пусто
-                    // Но! Если ничего нет, но мы знаем что идет генерация для этого чата
-                    // (например, только что создан), мы должны показать лоадер ниже
+                    // Если сообщений нет в базе (но мы, возможно, ждем генерацию)
+                    // Оставляем пустым или ставим заглушку
                 }
 
-                // === FIX: Если мы вернулись в чат, а нейросеть все еще думает ===
+                // === FIX: ВОССТАНОВЛЕНИЕ СОСТОЯНИЯ "ДУМАЕТ" И СООБЩЕНИЯ ПОЛЬЗОВАТЕЛЯ ===
+                // Если мы вернулись в чат, в котором идет генерация (pendingChatId совпадает)
                 if (pendingChatId === chatId) {
-                    createLoadingBlock();
+                    // 1. Проверяем, есть ли последнее сообщение пользователя в том, что пришло с сервера.
+                    // Если сервер еще не сохранил сообщение пользователя в БД (асинхронность), 
+                    // нам нужно отрисовать его вручную из pendingUserMessage.
+                    
+                    const lastApiMsg = data.messages && data.messages.length > 0 ? data.messages[data.messages.length - 1] : null;
+                    
+                    // Если сообщения нет в API ИЛИ оно не совпадает с тем, что мы отправили
+                    if (pendingUserMessage) {
+                        if (!lastApiMsg || lastApiMsg.role !== 'user' || lastApiMsg.content !== pendingUserMessage) {
+                            createMessageBlock('user').textContent = pendingUserMessage;
+                        }
+                    }
+                    
+                    // 2. Восстанавливаем индикатор загрузки "Думает..."
+                    // Убедимся, что его еще нет
+                    if (!chatContainer.querySelector('.typing-dot')) {
+                        createLoadingBlock();
+                    }
                 }
 
             } catch (err) {
-                loader.remove();
                 showError("Не удалось загрузить историю.");
             }
         }
@@ -516,18 +531,20 @@
             createMessageBlock('user').textContent = text;
             input.value = ''; input.style.height = 'auto'; btn.disabled = true;
             
+            // === FIX: ЗАПОМИНАЕМ СОСТОЯНИЕ ДО ОТПРАВКИ ===
+            pendingUserMessage = text;
+            
+            // Если это новый чат, мы пока не знаем ID, но флаг pendingChatId будет null до ответа.
+            // Но если мы УЖЕ в чате, запоминаем ID.
+            if (activeChatId) {
+                pendingChatId = activeChatId;
+            }
+
             const loader = createLoadingBlock();
 
             try {
                 const reqIncognito = isIncognito || !currentUser; 
                 const uid = (currentUser && !isIncognito) ? currentUser.id : null;
-
-                // Если это новый чат, мы еще не знаем ID, но мы должны пометить, 
-                // что "какой-то" процесс идет. Но реальный ID мы получим только после ответа :(
-                // Однако, если чат уже существует:
-                if (activeChatId) {
-                    pendingChatId = activeChatId;
-                }
 
                 const res = await fetch('/api/recommend', {
                     method: 'POST', headers: {'Content-Type': 'application/json'},
@@ -539,10 +556,20 @@
                 });
                 
                 const data = await res.json();
+                
+                // === FIX: Удаляем лоадер перед отрисовкой ответа, чтобы не дублировался
                 loader.remove();
                 
-                // Сброс флага ожидания
+                // Удаляем любые другие лоадеры, которые могли быть восстановлены через loadChat
+                const existingLoaders = chatContainer.querySelectorAll('.animate-pulse'); // Ищем блок с "Думает..."
+                existingLoaders.forEach(el => {
+                    const parent = el.closest('.flex'); // Находим родительский блок сообщения
+                    if(parent) parent.remove();
+                });
+
+                // Сброс флагов ожидания
                 pendingChatId = null;
+                pendingUserMessage = null;
 
                 const response = data.response || {};
 
@@ -566,27 +593,28 @@
                     showError(response.error);
                 } else {
                     // === ЛОГИКА ОТОБРАЖЕНИЯ ===
-                    // 1. Если мы все еще в том же "сеансе" (пользователь не переключался)
+                    // 1. Если мы все еще в том же сеансе (никуда не уходили) -> печатаем
                     if(sessionId === activeSessionId) {
                          await renderResponse(createMessageBlock('ai'), response, sessionId);
                     } 
-                    // 2. Если пользователь переключился и ВЕРНУЛСЯ (activeChatId совпадает с ответом)
-                    // Мы просто рендерим ответ сразу (без печатания), так как он "прилетел"
+                    // 2. Если мы уходили, но ВЕРНУЛИСЬ в этот чат (ID совпадают) -> печатаем
+                    // Используем typewriter (isInstant=false по умолчанию), чтобы ответ печатался плавно
                     else if (activeChatId === response.chat_id) {
-                         await renderResponse(createMessageBlock('ai'), response, null, true);
+                         // Мы вернулись в чат. Лоадер мы уже удалили выше.
+                         // Просто запускаем печать. Передаем activeSessionId, так как это "текущая" сессия для юзера.
+                         await renderResponse(createMessageBlock('ai'), response, activeSessionId); 
                     }
-                    // 3. Если пользователь вообще в другом чате — ничего не делаем, 
-                    // история сохранена на сервере, при следующем заходе loadChat все покажет.
+                    // 3. Если мы в другом чате -> ничего не делаем, история уже сохранена на бэке.
                 }
 
             } catch(err) {
                 loader.remove();
                 pendingChatId = null;
+                pendingUserMessage = null;
                 if(sessionId === activeSessionId) showError("Ошибка соединения.");
             } finally {
                 // Разблокируем ввод только если мы в том же чате
                 if(sessionId === activeSessionId) { btn.disabled = false; input.focus(); }
-                // Если мы ушли в другой чат, кнопку там не трогаем (она и так активна)
             }
         });
 
@@ -596,9 +624,6 @@
             // Убираем justify-start для AI, чтобы текст шел от левого края, но без иконки
             div.className = `flex gap-4 max-w-3xl mx-auto animate-fade-in ${role==='user'?'justify-end':'justify-start'}`;
             
-            // === ИЗМЕНЕНИЕ: Убрана аватарка AI ===
-            // Раньше тут был if(role === 'ai') { ...avatar... }
-
             const content = document.createElement('div');
             if(role === 'user') {
                 content.className = 'py-3 px-5 bg-[#27272a] text-white rounded-2xl rounded-tr-sm max-w-[85%] leading-relaxed shadow-sm border border-zinc-700';
@@ -670,12 +695,6 @@
 
                     if(i < text.length) {
                         // Парсим Markdown кусками
-                        // Обратите внимание: сложные HTML теги (как наши ссылки-чипы) могут ломаться при посимвольном выводе,
-                        // если они попадают на разрыв. 
-                        // Для идеальной работы typeWriter с HTML тегами нужен сложный парсер.
-                        // Здесь мы используем упрощенный вариант:
-                        // marked.parse может закрывать теги автоматически.
-                        
                         element.innerHTML = marked.parse(text.substring(0, i + step));
                         i += step; 
                         
@@ -699,7 +718,9 @@
         function startNewChat() {
             activeChatId = null;
             activeSessionId = Date.now();
-            pendingChatId = null; // Сбрасываем ожидание
+            // pendingChatId не сбрасываем глобально, так как запрос может еще идти в фоне
+            // но мы сбрасываем UI текущего чата
+            
             chatContainer.innerHTML = '';
             chatContainer.classList.remove('active-chat'); 
             welcomeMessage.style.display = 'flex';

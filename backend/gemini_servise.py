@@ -13,6 +13,8 @@ import database.database as db
 import uuid
 import logging
 from logging.handlers import RotatingFileHandler
+from tenacity import retry, stop_after_attempt, wait_exponential, retry_if_exception_type
+from aiolimiter import AsyncLimiter
 
 log_folder = "logs"
 if not os.path.exists(log_folder):
@@ -47,6 +49,8 @@ if not api_key:
     raise ValueError("GOOGLE_API_KEY не установлен в переменных окружения")
 
 client = genai.Client(api_key=api_key)
+
+rate_limiter = AsyncLimiter(5, 60)
 
 system_instruction_template = """
     ТЕКУЩАЯ ДАТА: {today_date}. ГОД: {current_year}.
@@ -126,6 +130,23 @@ system_instruction_template = """
     3. Заключение (короткое, с призывом к действию или шуткой).
     """
 
+@retry(
+    stop=stop_after_attempt(3),
+    wait=wait_exponential(multiplier=1, min=2, max=10),
+    retry=(retry_if_exception_type(ClientError))
+)
+async def generate_content_with_retry(contents, config):
+    """
+    Эта функция делает только запрос. 
+    Если будет ошибка 429 или 500, tenacity перехватит её и повторит запрос.
+    Если попытки кончатся — ошибка вылетит наружу.
+    """
+    return await client.aio.models.generate_content(
+        model='gemini-2.5-flash',
+        contents=contents,
+        config=config
+    )
+
 async def get_movie_recommendation(user_query: str, user_profile: str = "") -> dict:
     try:
         current_year = datetime.datetime.now().year
@@ -153,34 +174,32 @@ async def get_movie_recommendation(user_query: str, user_profile: str = "") -> d
             f"4. ФАКТЧЕКИНГ: Используй Google Search. Фильм обязан реально существовать и иметь страницу на IMDb или Кинопоиске. Если ссылки нет — фильм не существует, ЗАПРЕЩЕНО о нем писать."
         )
 
-        response = await asyncio.wait_for(
-            client.aio.models.generate_content(
-                model='gemini-2.5-flash',
-                contents=enhanced_query,
-                config=types.GenerateContentConfig(
-                    system_instruction=final_instruction,
-                    temperature=0.7, 
-                    tools=[types.Tool(google_search=types.GoogleSearch())],
-                    safety_settings=[
-                        types.SafetySetting(
-                            category=HarmCategory.HARM_CATEGORY_HATE_SPEECH,
-                            threshold=HarmBlockThreshold.BLOCK_NONE,
-                        ),
-                        types.SafetySetting(
-                            category=HarmCategory.HARM_CATEGORY_HARASSMENT,
-                            threshold=HarmBlockThreshold.BLOCK_NONE,
-                        ),
-                        types.SafetySetting(
-                            category=HarmCategory.HARM_CATEGORY_SEXUALLY_EXPLICIT,
-                            threshold=HarmBlockThreshold.BLOCK_NONE,
-                        ),
-                        types.SafetySetting(
-                            category=HarmCategory.HARM_CATEGORY_DANGEROUS_CONTENT,
-                            threshold=HarmBlockThreshold.BLOCK_NONE,
-                        ),
-                    ]
+        config=types.GenerateContentConfig(
+            system_instruction=final_instruction,
+            temperature=0.7, 
+            tools=[types.Tool(google_search=types.GoogleSearch())],
+            safety_settings=[
+                types.SafetySetting(
+                category=HarmCategory.HARM_CATEGORY_HATE_SPEECH,
+                threshold=HarmBlockThreshold.BLOCK_NONE,
                 ),
-            ),
+                types.SafetySetting(
+                category=HarmCategory.HARM_CATEGORY_HARASSMENT,
+                threshold=HarmBlockThreshold.BLOCK_NONE,
+                ),
+                types.SafetySetting(
+                category=HarmCategory.HARM_CATEGORY_SEXUALLY_EXPLICIT,
+                threshold=HarmBlockThreshold.BLOCK_NONE,
+                ),
+                types.SafetySetting(
+                category=HarmCategory.HARM_CATEGORY_DANGEROUS_CONTENT,
+                threshold=HarmBlockThreshold.BLOCK_NONE,
+                ),
+            ]
+        )
+
+        response = await asyncio.wait_for(
+            generate_content_with_retry(enhanced_query,config),
             timeout=150.0
         )
         
@@ -234,60 +253,57 @@ async def update_user_memory(current_short_memory: str, last_user_msg: str, last
     except Exception as e:
         logger.error(f"Ошибка обновления памяти: {e}")
         return current_short_memory
-    
+
 async def memory_worker():
-    """Фоновый процесс: берет задачи из очереди и выполняет их с задержкой"""
     logger.info("Worker обновления памяти ЗАПУЩЕН")
     while True:
         try:
-            # Ждем задачу из очереди
             task_data = await memory_update_queue.get()
-
-            # === ГЛАВНОЕ: ЗАДЕРЖКА ===
-            # Ждем 6 секунд перед тем, как взять следующую задачу.
-            # Это гарантирует, что частота запросов на обновление памяти не превысит 10 в минуту.
-            logger.info(f"Получена задача. Ожидание 6 секунд перед выполнением...")
-            await asyncio.sleep(10)
+            
+            # ВМЕСТО sleep(10) используем лимитер
+            # Если мы давно не делали запросов, он пропустит мгновенно.
+            # Если частили — он сам подождет ровно столько, сколько нужно.
+            async with rate_limiter:
             
             # Распаковываем данные
-            user_id, chat_id, current_memory, message, ai_response, incognito = task_data
-            
-            max_retries = 3 # Максимум 3 попытки
-            
-            for attempt in range(1, max_retries + 1):
-                try:
-                    logger.info(f"Попытка {attempt}/{max_retries} для {user_id}")
-                    
-                    # Пытаемся обновить память
-                    new_mem = await update_user_memory(current_memory, message, ai_response)
-                    
-                    if new_mem != current_memory:
-                        await db.update_user_memory(user_id, chat_id, new_mem, incognito)
-                        logger.info(f"УСПЕХ. Память обновлена.")
-                    else:
-                        logger.info(f"Вкус пользователя не изменился.")
-                    
-                    # Если всё прошло успешно — выходим из цикла попыток
-                    break 
-
-                except ClientError as e:
-                    # Если ошибка 429 (Лимит запросов)
-                    if e.code == 429:
-                        if attempt < max_retries:
-                            # Умная задержка: 15 сек, потом 30 сек
-                            retry_delay = 15 * attempt 
-                            logger.warning(f"Поймали 429 (Too Many Requests). Ждем {retry_delay} сек и пробуем снова...")
-                            await asyncio.sleep(retry_delay)
-                        else:
-                            logger.error(f"Не удалось обновить память после {max_retries} попыток. Сдаемся.")
-                    else:
-                        # Если другая ошибка API (например, 400 или 500) — не повторяем
-                        logger.error(f"Ошибка API Google (не 429): {e}")
-                        break
+                user_id, chat_id, current_memory, message, ai_response, incognito = task_data
+                
+                max_retries = 3 # Максимум 3 попытки
+                
+                for attempt in range(1, max_retries + 1):
+                    try:
+                        logger.info(f"Попытка {attempt}/{max_retries} для {user_id}")
                         
-                except Exception as inner_e:
-                    logger.error(f"Внутренняя ошибка логики: {inner_e}")
-                    break
+                        # Пытаемся обновить память
+                        new_mem = await update_user_memory(current_memory, message, ai_response)
+                        
+                        if new_mem != current_memory:
+                            await db.update_user_memory(user_id, chat_id, new_mem, incognito)
+                            logger.info(f"УСПЕХ. Память обновлена.")
+                        else:
+                            logger.info(f"Вкус пользователя не изменился.")
+                        
+                        # Если всё прошло успешно — выходим из цикла попыток
+                        break 
+
+                    except ClientError as e:
+                        # Если ошибка 429 (Лимит запросов)
+                        if e.code == 429:
+                            if attempt < max_retries:
+                                # Умная задержка: 15 сек, потом 30 сек
+                                retry_delay = 15 * attempt 
+                                logger.warning(f"Поймали 429 (Too Many Requests). Ждем {retry_delay} сек и пробуем снова...")
+                                await asyncio.sleep(retry_delay)
+                            else:
+                                logger.error(f"Не удалось обновить память после {max_retries} попыток. Сдаемся.")
+                        else:
+                            # Если другая ошибка API (например, 400 или 500) — не повторяем
+                            logger.error(f"Ошибка API Google (не 429): {e}")
+                            break
+                            
+                    except Exception as inner_e:
+                        logger.error(f"Внутренняя ошибка логики: {inner_e}")
+                        break
 
         except Exception as e:
             logger.error(f"Критическая ошибка самого воркера: {e}")
