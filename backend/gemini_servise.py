@@ -4,7 +4,6 @@ from google.genai.types import HarmCategory, HarmBlockThreshold
 from google.genai.errors import ClientError
 from dotenv import load_dotenv
 import os
-from validation import MovieList, ValidationError
 import re
 import json
 import asyncio
@@ -151,12 +150,10 @@ async def get_movie_recommendation(user_query: str, user_profile: str = "") -> d
     try:
         current_year = datetime.datetime.now().year
         today_date = datetime.date.today()
-        # start_year = current_year - 3
         
         system_instruction = system_instruction_template.format(
             current_year=current_year,
-            today_date=today_date,
-            # start_year=start_year
+            today_date=today_date
         )
 
         memory_block = ""
@@ -221,6 +218,39 @@ async def get_movie_recommendation(user_query: str, user_profile: str = "") -> d
         logger.error(f"Ошибка в get_movie_recommendation: {e}", exc_info=True)
         return {"error": "Сервис временно недоступен. Попробуйте позже."}
     
+@retry(
+    stop=stop_after_attempt(3),
+    wait=wait_exponential(multiplier=1, min=2, max=10),
+    retry=retry_if_exception_type(ClientError)
+)
+async def generate_memory_with_retry(contents):
+    """Отдельная функция с повторами для обновления памяти"""
+    config=types.GenerateContentConfig(
+        safety_settings=[
+                types.SafetySetting(
+                category=HarmCategory.HARM_CATEGORY_HATE_SPEECH,
+                threshold=HarmBlockThreshold.BLOCK_NONE,
+                ),
+                types.SafetySetting(
+                category=HarmCategory.HARM_CATEGORY_HARASSMENT,
+                threshold=HarmBlockThreshold.BLOCK_NONE,
+                ),
+                types.SafetySetting(
+                category=HarmCategory.HARM_CATEGORY_SEXUALLY_EXPLICIT,
+                threshold=HarmBlockThreshold.BLOCK_NONE,
+                ),
+                types.SafetySetting(
+                category=HarmCategory.HARM_CATEGORY_DANGEROUS_CONTENT,
+                threshold=HarmBlockThreshold.BLOCK_NONE,
+                ),
+            ]
+    )
+    return await client.aio.models.generate_content(
+        model='gemini-2.5-flash',
+        contents=contents,
+        config=config
+    )
+
 async def update_user_memory(current_short_memory: str, last_user_msg: str, last_ai_response: dict) -> str:
     ai_str = last_ai_response.get("text", "")
     analyzer_prompt = f"""
@@ -243,10 +273,7 @@ async def update_user_memory(current_short_memory: str, last_user_msg: str, last
         - Запиши краткое содержание предыдущего ответа нейросети. Для того чтобы она понимала контекст происходящего и то что она уже говорила или предложила пользователю
     """
     try:
-        response = await client.aio.models.generate_content(
-            model='gemini-2.5-flash',
-            contents=analyzer_prompt
-        )
+        response = await generate_memory_with_retry(analyzer_prompt)
         new_memory = response.text.strip()
         logger.info(f"Обновление памяти Новый профиль: {new_memory}")
         return new_memory
@@ -261,45 +288,21 @@ async def memory_worker():
             task_data = await memory_update_queue.get()
 
             async with rate_limiter:
-            
-            # Распаковываем данные
+                # Распаковываем данные
                 user_id, chat_id, current_memory, message, ai_response, incognito = task_data
                 
-                max_retries = 3 # Максимум 3 попытки
-                
-                for attempt in range(1, max_retries + 1):
-                    try:
-                        logger.info(f"Попытка {attempt}/{max_retries} для {user_id}")
+                try:    
+                    # Пытаемся обновить память
+                    new_mem = await update_user_memory(current_memory, message, ai_response)
                         
-                        # Пытаемся обновить память
-                        new_mem = await update_user_memory(current_memory, message, ai_response)
-                        
-                        if new_mem != current_memory:
-                            await db.update_user_memory(user_id, chat_id, new_mem, incognito)
-                            logger.info(f"УСПЕХ. Память обновлена.")
-                        else:
-                            logger.info(f"Вкус пользователя не изменился.")
-                        
-                        # Если всё прошло успешно — выходим из цикла попыток
-                        break 
+                    if new_mem != current_memory:
+                        await db.update_user_memory(user_id, chat_id, new_mem, incognito)
+                        logger.info(f"УСПЕХ. Память обновлена.")
+                    else:
+                        logger.info(f"Вкус пользователя не изменился.") 
 
-                    except ClientError as e:
-                        if e.code == 429:
-                            if attempt < max_retries:
-                                # Умная задержка: 15 сек, потом 30 сек
-                                retry_delay = 15 * attempt 
-                                logger.warning(f"Поймали 429 (Too Many Requests). Ждем {retry_delay} сек и пробуем снова...")
-                                await asyncio.sleep(retry_delay)
-                            else:
-                                logger.error(f"Не удалось обновить память после {max_retries} попыток. Сдаемся.")
-                        else:
-                            # Если другая ошибка API (например, 400 или 500) — не повторяем
-                            logger.error(f"Ошибка API Google (не 429): {e}")
-                            break
-                            
-                    except Exception as inner_e:
-                        logger.error(f"Внутренняя ошибка логики: {inner_e}")
-                        break
+                except Exception as e:
+                    logger.error(f"Ошибка логики внутри воркера для {user_id}: {e}")
 
         except Exception as e:
             logger.error(f"Критическая ошибка самого воркера: {e}")
