@@ -21,6 +21,8 @@ env/
 # Базы данных (если SQLite)
 *.sqlite3
 *.db
+*.sqlite3-wal
+*.sqlite3-shm
 
 # macOS (мусорные файлы системы)
 .DS_Store
