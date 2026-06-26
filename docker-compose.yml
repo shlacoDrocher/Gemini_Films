@@ -9,7 +9,6 @@ services:
     env_file:
       - .env
     environment:
-      # ЭТА СТРОКА РЕШАЕТ ПРОБЛЕМУ
       - PYTHONPATH=/app/backend:/app
     volumes:
       - .:/app
