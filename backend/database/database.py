@@ -40,15 +40,12 @@ async def registration_user(email: str, user_name: str, password: str) -> str:
     )
     return str(user.id)
 
-# --- Работа с чатами ---
-
 async def create_chat(user_id: str, title: str = "Новый чат") -> str | None:  
     try:
         uuid_user_id = uuid.UUID(user_id)
     except ValueError:
         return None
 
-    # Проверка существования (exists быстрее чем get)
     if not await User.filter(id=uuid_user_id).exists():
         return None
 
@@ -84,7 +81,6 @@ async def add_message_to_chat(user_id: str, chat_id: str, role: str, content: st
     if len(content) > 20000: 
         raise ValueError("Сообщение слишком длинное")
         
-    # 3. Валидация роли
     if role not in ["user", "model", "system"]:
         raise ValueError("Некорректная роль")
     
